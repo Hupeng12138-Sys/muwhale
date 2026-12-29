@@ -28,7 +28,7 @@ async def lifespan(app: FastAPI):
                 scheduler.shutdown(wait=False)
 
 
-app = FastAPI(title="幕鲸 MuWhale", version="2.4.4", lifespan=lifespan)
+app = FastAPI(title="幕鲸 MuWhale", version="2.4.5", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,

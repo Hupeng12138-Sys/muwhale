@@ -226,16 +226,15 @@ onMounted(load)
     </SettingsSection>
 
     <!-- 2. STRM Auto-Generation & Emby Refresh -->
-    <div class="space-y-4">
-      <StrmEmbySettings
-        :refresh-key="integrationRefreshKey"
-        :directories="defaultDirs"
-        @toast="emit('toast', $event)"
-        @playback="emit('playback')"
-      />
+    <StrmEmbySettings
+      :refresh-key="integrationRefreshKey"
+      :directories="defaultDirs"
+      @toast="emit('toast', $event)"
+      @playback="emit('playback')"
+    >
 
       <!-- Optional External SmartStrm Fallback -->
-      <SettingsSection title="可选备用：SmartStrm 外部 Webhook（仅在未启用内置 Quark302 时生效）" :icon="Tv" icon-class="text-emerald-400">
+      <SettingsSection title="可选备用：SmartStrm 外部 Webhook（仅在未启用内置 Quark302 时生效）" :icon="Tv" icon-class="text-emerald-400" hint="（随基础设置保存）">
         <div class="space-y-3 mt-4">
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <label class="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
@@ -286,10 +285,10 @@ onMounted(load)
               <input v-model="settings.smartstrm.variety_task" class="w-full rounded-lg bg-canvas border border-white/10 px-3 py-2 text-xs text-white" />
             </div>
           </div>
-          <p class="text-[11px] text-slate-400">修改此处后请点击页面右上角「保存基础设置」生效。</p>
+          <p class="text-[11px] text-slate-400">修改此处后请点击页面上方「保存基础设置」生效；与本节的「保存联动配置」分别保存。</p>
         </div>
       </SettingsSection>
-    </div>
+    </StrmEmbySettings>
 
     <!-- 3. PanSou Settings -->
     <SettingsSection title="3. PanSou 搜索服务" :icon="Search" icon-class="text-cyan-400">

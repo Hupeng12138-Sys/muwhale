@@ -281,6 +281,7 @@ onBeforeUnmount(() => clearInterval(timer))
         </div>
       </details>
     </template>
+    <slot />
   </SettingsSection>
 </template>
 
