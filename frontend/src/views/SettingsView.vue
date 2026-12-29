@@ -137,7 +137,7 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="max-w-4xl mx-auto space-y-6 pb-10">
+  <div class="max-w-4xl mx-auto space-y-6">
     <div class="flex items-center justify-between gap-3 flex-wrap">
       <div>
         <h2 class="text-lg font-semibold text-white">系统设置</h2>
