@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, shallowMount } from '@vue/test-utils'
 import App from '../src/App.vue'
+import SettingsHub from '../src/views/SettingsHub.vue'
+import SettingsView from '../src/views/SettingsView.vue'
 import UsersView from '../src/views/UsersView.vue'
 import LogsView from '../src/views/LogsView.vue'
 import PlaybackView from '../src/views/PlaybackView.vue'
@@ -54,20 +56,28 @@ describe('column permissions in the application', () => {
   it('gives admins all columns and returns to discovery when access is revoked', async () => {
     api.authStatus.mockResolvedValue(owner)
     const w = render(App, {}, true); await flushPromises()
-    expect(labels(w)).toEqual(['发现', '追剧', '播放', '日志', '设置', '用户'])
-    await button(w, '日志').trigger('click'); await flushPromises()
-    expect(w.findComponent(LogsView).exists()).toBe(true)
+    expect(labels(w)).toEqual(['发现', '追剧', '播放', '设置'])
+    await button(w, '设置').trigger('click'); await flushPromises()
+    expect(w.findComponent(SettingsHub).exists()).toBe(true)
     api.authStatus.mockResolvedValue(customer)
     window.dispatchEvent(new Event('qp-forbidden')); await flushPromises()
     expect(labels(w)).toEqual(['发现'])
-    expect(w.findComponent(LogsView).exists()).toBe(false)
+    expect(w.findComponent(SettingsHub).exists()).toBe(false)
     expect(w.findComponent({ name: 'DiscoverView' }).exists()).toBe(true)
   })
 
   it('shows only granted customer columns and never grants user management via settings', async () => {
     api.authStatus.mockResolvedValue({ ...customer, permissions: ['discover', 'settings', 'logs'] })
     const w = render(App, {}, true); await flushPromises()
-    expect(labels(w)).toEqual(['发现', '日志', '设置'])
+    expect(labels(w)).toEqual(['发现', '设置'])
+  })
+
+  it('keeps the settings entry available for a logs-only user', async () => {
+    api.authStatus.mockResolvedValue({ ...customer, permissions: ['discover', 'logs'] })
+    const w = render(App, {}, true); await flushPromises()
+    expect(labels(w)).toEqual(['发现', '设置'])
+    await button(w, '设置').trigger('click'); await flushPromises()
+    expect(w.findComponent(SettingsHub).exists()).toBe(true)
   })
 
   it('hides card transfer and subscription actions until those actions are granted', async () => {
@@ -91,6 +101,35 @@ describe('column permissions in the application', () => {
     applyIdentity(owner); await flushPromises()
     expect(button(w, '下载')).toBeDefined()
     expect(w.find('[title="订阅追更"]').exists()).toBe(true)
+  })
+})
+
+describe('management inside settings', () => {
+  it('shows only logs for a logs-only user without mounting global configuration or users', async () => {
+    applyIdentity({ ...customer, permissions: ['discover', 'logs'] })
+    const w = render(SettingsHub, { global: { stubs: { SettingsView: true } } }); await flushPromises()
+    expect(w.get('[aria-label="设置栏目"]').text()).toBe('日志')
+    expect(w.findComponent(LogsView).exists()).toBe(true)
+    expect(w.findComponent(SettingsView).exists()).toBe(false)
+    expect(w.findComponent(UsersView).exists()).toBe(false)
+    expect(api.listLogs).toHaveBeenCalled()
+    expect(api.listUsers).not.toHaveBeenCalled()
+  })
+
+  it('keeps user management admin-only and immediately removes it when permissions are revoked', async () => {
+    applyIdentity(owner)
+    const w = render(SettingsHub, { global: { stubs: { SettingsView: true } } }); await flushPromises()
+    expect(w.get('[aria-label="设置栏目"]').findAll('button').map(b => b.text())).toEqual(['基础设置', '日志', '用户管理'])
+    await button(w, '用户管理').trigger('click'); await flushPromises()
+    expect(w.findComponent(UsersView).exists()).toBe(true)
+    applyIdentity({ ...customer, permissions: ['discover', 'logs'] }); await flushPromises()
+    expect(w.findComponent(UsersView).exists()).toBe(false)
+    expect(w.findComponent(LogsView).exists()).toBe(true)
+    expect(w.findComponent(SettingsView).exists()).toBe(false)
+    applyIdentity({ ...customer, permissions: ['discover', 'settings'] }); await flushPromises()
+    expect(w.get('[aria-label="设置栏目"]').text()).toBe('基础设置')
+    expect(w.findComponent(LogsView).exists()).toBe(false)
+    expect(w.findComponent(SettingsView).exists()).toBe(true)
   })
 })
 

@@ -1,21 +1,19 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { Compass, BellRing, History, Settings, Sparkles, LogOut, Tv, Users, User } from 'lucide-vue-next'
+import { Compass, BellRing, Settings, Sparkles, LogOut, Tv, User } from 'lucide-vue-next'
 import { api, setToken } from './api/client'
 import { isMediaSubscribed } from './utils/subscriptionMatch'
 import LoginView from './components/LoginView.vue'
 import DiscoverView from './views/DiscoverView.vue'
 import SubscriptionsView from './views/SubscriptionsView.vue'
-import LogsView from './views/LogsView.vue'
-import SettingsView from './views/SettingsView.vue'
+import SettingsHub from './views/SettingsHub.vue'
 import PlaybackView from './views/PlaybackView.vue'
 import MobileGuideView from './views/MobileGuideView.vue'
 import MediaDetailModal from './components/MediaDetailModal.vue'
 import DownloadModal from './components/DownloadModal.vue'
 import SubscribeModal from './components/SubscribeModal.vue'
-import UsersView from './views/UsersView.vue'
 import AccountPasswordModal from './components/AccountPasswordModal.vue'
-import { identity, applyIdentity, clearIdentity, can, isAdmin } from './composables/usePermissions'
+import { identity, applyIdentity, clearIdentity, can } from './composables/usePermissions'
 
 const authChecked = ref(false)
 const authenticated = ref(false)
@@ -114,7 +112,7 @@ function clearSession() {
 }
 async function logout() { try { await api.logout() } catch {} finally { clearSession() } }
 function onUnauthorized() { clearSession() }
-function permittedTab(id) { return id === 'users' ? isAdmin() : can(id === 'guide' ? 'playback' : id) }
+function permittedTab(id) { return id === 'settings' ? can('settings') || can('logs') : can(id === 'guide' ? 'playback' : id) }
 function enforceAccess() {
   if (!permittedTab(activeTab.value)) activeTab.value = 'discover'
   if (!can('subscriptions')) { showSubscribe.value = false; subsList.value = [] }
@@ -132,9 +130,7 @@ const allNavItems = [
   { id: 'discover', label: '发现', icon: Compass },
   { id: 'subscriptions', label: '追剧', icon: BellRing },
   { id: 'playback', label: '播放', icon: Tv },
-  { id: 'logs', label: '日志', icon: History },
   { id: 'settings', label: '设置', icon: Settings },
-  { id: 'users', label: '用户', icon: Users },
 ]
 const navItems = computed(() => allNavItems.filter(n => permittedTab(n.id)))
 watch(() => identity.value.role + '|' + identity.value.permissions.join(','), enforceAccess)
@@ -238,11 +234,9 @@ onUnmounted(() => {
         @toast="pushToast"
         @changed="subsList = $event"
       />
-      <UsersView v-else-if="activeTab === 'users' && isAdmin()" @toast="pushToast" />
-      <LogsView @toast="pushToast" v-else-if="activeTab === 'logs' && can('logs')" />
       <PlaybackView v-else-if="activeTab === 'playback' && can('playback')" @toast="pushToast" @settings="activeTab = 'settings'" @guide="activeTab = 'guide'" />
       <MobileGuideView v-else-if="activeTab === 'guide' && can('playback')" @back="activeTab = 'playback'" @toast="pushToast" />
-      <SettingsView v-else-if="activeTab === 'settings' && can('settings')" @toast="pushToast" @playback="activeTab = 'playback'" />
+      <SettingsHub v-else-if="activeTab === 'settings' && permittedTab('settings')" @toast="pushToast" @playback="activeTab = 'playback'" />
     </main>
 
     <!-- Floating Glass Mobile Bottom Tab Bar -->
