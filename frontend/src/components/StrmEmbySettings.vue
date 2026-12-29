@@ -188,7 +188,7 @@ onBeforeUnmount(() => clearInterval(timer))
 
         <div v-if="state.tv_available" class="space-y-2">
           <label class="text-xs text-slate-300 block">
-            唯一主存储账号对应的 TV 播放账号
+            默认主存储账号对应的 TV 播放账号
             <select v-model="form.transfer_tv_aid" @change="form.confirm_transfer_account = false; dirty = true" class="mt-1">
               <option value="">不绑定 TV 转存联动（保留原 Cookie 模式）</option>
               <option v-for="a in stores" :key="a.aid" :value="a.aid">

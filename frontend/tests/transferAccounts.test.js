@@ -1,0 +1,136 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
+import DownloadModal from '../src/components/DownloadModal.vue'
+import SubscribeModal from '../src/components/SubscribeModal.vue'
+import TransferFolderPicker from '../src/components/TransferFolderPicker.vue'
+import SubscriptionTargetEditor from '../src/components/SubscriptionTargetEditor.vue'
+import { api } from '../src/api/client'
+
+vi.mock('../src/api/client', () => ({ api: {
+  transferAccounts: vi.fn(), suggestDir: vi.fn(), searchQuark: vi.fn(), previewShare: vi.fn(),
+  saveManual: vi.fn(), autoBestSave: vi.fn(), listQuarkDirs: vi.fn(), enrichMedia: vi.fn(),
+  createSubscription: vi.fn(), updateSubscription: vi.fn(),
+} }))
+const accounts = [
+  { account_id: 'cineflow', name: '主账号', available: true, account_token: 'primary-revision' },
+  { account_id: 'ck_second', name: '剧集账号', available: true, account_token: 'secondary-revision' },
+]
+const item = { title: 'Test', category: 'tv', media_type: 'tv', year: '2026' }
+let wrappers = []
+const button = (w, label) => w.findAll('button').find(b => b.text().includes(label))
+const settle = async () => { await flushPromises(); await nextTick(); await flushPromises() }
+async function open(Component) {
+  const w = mount(Component, { props: { show: false, item }, attachTo: document.body }); wrappers.push(w)
+  await w.setProps({ show: true }); await settle(); return w
+}
+beforeEach(() => {
+  vi.clearAllMocks(); vi.spyOn(window, 'confirm').mockReturnValue(true)
+  api.transferAccounts.mockResolvedValue({ items: structuredClone(accounts) })
+  api.suggestDir.mockResolvedValue({ save_dir: '/Series/Test/Season 1' })
+  api.searchQuark.mockResolvedValue({ items: [{ title: 'Test', url: 'https://pan.quark.cn/s/test', tags: [] }] })
+  api.previewShare.mockResolvedValue({ pdir_fid: '0', files: [{ fid: 'f-primary', file_name: 'E01.mp4', share_fid_token: 'primary-file-token' }] })
+  api.saveManual.mockResolvedValue({ message: 'Saved' }); api.autoBestSave.mockResolvedValue({ message: 'Saved' })
+  api.listQuarkDirs.mockResolvedValue({ items: [{ fid: 'folder', file_name: 'Movies' }], more: false })
+  api.enrichMedia.mockResolvedValue({}); api.createSubscription.mockResolvedValue({ ok: true }); api.updateSubscription.mockResolvedValue({ ok: true })
+})
+afterEach(() => { wrappers.forEach(w => w.unmount()); wrappers = []; document.body.innerHTML = '' })
+
+describe('selecting a transfer target', () => {
+  it('sends selected account and revision for manual and best-source saves', async () => {
+    const w = await open(DownloadModal)
+    await w.get('[aria-label="目标夸克账号"]').setValue('ck_second'); await settle()
+    expect(w.text()).toContain('本次保存：剧集账号')
+    await button(w, '整包转存').trigger('click'); await settle()
+    expect(api.saveManual).toHaveBeenCalledWith(expect.objectContaining({ account_id: 'ck_second', account_token: 'secondary-revision', save_dir: '/Series/Test/Season 1' }))
+    const w2 = await open(DownloadModal)
+    await w2.get('[aria-label="目标夸克账号"]').setValue('ck_second'); await settle()
+    await button(w2, '自动选最优').trigger('click'); await settle()
+    expect(api.autoBestSave).toHaveBeenCalledWith(expect.objectContaining({ account_id: 'ck_second' }))
+    expect(window.confirm.mock.calls.at(-1)[0]).toContain('剧集账号')
+  })
+
+  it('clears preview/file selection on account changes and discards stale responses', async () => {
+    const w = await open(DownloadModal)
+    let finishPreview
+    api.previewShare.mockImplementationOnce(() => new Promise(resolve => { finishPreview = resolve }))
+    await button(w, '预览').trigger('click'); await nextTick()
+    expect(api.previewShare.mock.calls[0][0].account_id).toBe('cineflow')
+    await w.get('[aria-label="目标夸克账号"]').setValue('ck_second'); await settle()
+    finishPreview({ files: [{ fid: 'old', file_name: 'OldAccountVideo.mp4', share_fid_token: 'old-token' }] }); await settle()
+    expect(w.text()).not.toContain('OldAccountVideo')
+    expect(w.vm.previewData).toBe(null); expect(w.vm.selectedFids).toEqual([])
+    await button(w, '预览').trigger('click'); await settle()
+    expect(api.previewShare.mock.calls.at(-1)[0].account_id).toBe('ck_second')
+  })
+
+  it('also clears selection after an unavailable account is replaced by another', async () => {
+    const w = await open(DownloadModal)
+    await button(w, '预览').trigger('click'); await settle()
+    api.transferAccounts.mockResolvedValue({ items: [{ ...accounts[0], available: false }, accounts[1]] })
+    await button(w, '刷新账号').trigger('click'); await settle()
+    await w.get('[aria-label="目标夸克账号"]').setValue('ck_second'); await settle()
+    expect(w.vm.previewData).toBe(null); expect(w.vm.selectedFids).toEqual([])
+  })
+
+  it('blocks all saves when no account is available and honors cancelled confirmation', async () => {
+    api.transferAccounts.mockResolvedValueOnce({ items: accounts.map(a => ({ ...a, available: false })) })
+    const w = await open(DownloadModal)
+    expect(button(w, '整包转存').element.disabled).toBe(true)
+    expect(button(w, '自动选最优').element.disabled).toBe(true)
+    const w2 = await open(DownloadModal); window.confirm.mockReturnValue(false)
+    await button(w2, '整包转存').trigger('click'); await settle()
+    expect(api.saveManual).not.toHaveBeenCalled()
+  })
+
+  it('retains the chosen account across a failed refresh instead of reverting to primary', async () => {
+    const w = await open(DownloadModal)
+    await w.get('[aria-label="目标夸克账号"]').setValue('ck_second'); await settle()
+    api.transferAccounts.mockRejectedValueOnce(new Error('temporary network failure'))
+    await button(w, '刷新账号').trigger('click'); await settle()
+    expect(button(w, '整包转存').element.disabled).toBe(true)
+    await button(w, '刷新账号').trigger('click'); await settle()
+    expect(w.get('[aria-label="目标夸克账号"]').element.value).toBe('ck_second')
+    expect(w.text()).toContain('本次保存：剧集账号')
+  })
+
+  it('locks account switching and close while a write is in flight', async () => {
+    let finishSave
+    api.saveManual.mockImplementationOnce(() => new Promise(resolve => { finishSave = resolve }))
+    const w = await open(DownloadModal)
+    await button(w, '整包转存').trigger('click'); await nextTick()
+    expect(w.get('[aria-label="目标夸克账号"]').element.disabled).toBe(true)
+    await w.get('[aria-label="关闭下载弹窗"]').trigger('click')
+    expect(w.emitted('close')).toBeUndefined()
+    finishSave({ message: 'Saved' }); await settle()
+    expect(w.emitted('close')).toHaveLength(1)
+  })
+
+  it('binds automatic subscriptions to the selected account', async () => {
+    const w = await open(SubscribeModal)
+    await w.get('[aria-label="目标夸克账号"]').setValue('ck_second'); await settle()
+    await button(w, '确认订阅').trigger('click'); await settle()
+    expect(api.createSubscription).toHaveBeenCalledWith(expect.objectContaining({ account_id: 'ck_second', account_token: 'secondary-revision' }))
+    expect(window.confirm.mock.calls.at(-1)[0]).toContain('剧集账号')
+  })
+
+  it('browses only the selected account and clears folder state when switching', async () => {
+    const w = mount(TransferFolderPicker, { props: { account: accounts[1] } }); wrappers.push(w)
+    await button(w, '浏览所选').trigger('click'); await settle()
+    expect(api.listQuarkDirs).toHaveBeenCalledWith('0', expect.objectContaining({ account_id: 'ck_second', account_token: 'secondary-revision' }))
+    await button(w, 'Movies').trigger('click'); await settle()
+    await button(w, '使用当前目录').trigger('click')
+    expect(w.emitted('select')[0]).toEqual(['/Movies'])
+    await w.setProps({ account: accounts[0] }); await settle()
+    await button(w, '浏览所选').trigger('click'); await settle()
+    expect(api.listQuarkDirs).toHaveBeenLastCalledWith('0', expect.objectContaining({ account_id: 'cineflow' }))
+  })
+
+  it('can explicitly rebind an existing subscription', async () => {
+    const w = mount(SubscriptionTargetEditor, { props: { subscription: { id: 7, account_id: 'cineflow', save_dir: '/Old' } } }); wrappers.push(w); await settle()
+    await w.get('[aria-label="目标夸克账号"]').setValue('ck_second'); await settle()
+    await w.get('[aria-label="追剧新的保存目录"]').setValue('/New')
+    await button(w, '确认新的保存目标').trigger('click'); await settle()
+    expect(api.updateSubscription).toHaveBeenCalledWith(7, { account_id: 'ck_second', account_token: 'secondary-revision', save_dir: '/New' })
+  })
+})

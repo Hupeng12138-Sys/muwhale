@@ -6,6 +6,7 @@ from app.services.pansou_service import frame_hint, ranked_shares, search_quark_
 from app.services.quark_service import QuarkClient, extract_episode_number, parse_share_id
 from app.services.settings_service import build_default_save_dir, get_settings
 from app.services.strm_service import after_transfer, legacy_result
+from app.services.transfer_accounts import resolve_transfer_target, validate_target
 
 router = APIRouter(prefix="/api/pansou", tags=["pansou"])
 
@@ -33,7 +34,8 @@ async def search_quark(
 async def preview_share(req: SharePreviewRequest):
     settings = get_settings()
     try:
-        quark = QuarkClient(settings.quark.cookie)
+        target = resolve_transfer_target(settings, req.account_id, req.account_token)
+        quark = QuarkClient(target.cookie)
         data = await quark.preview_share(req.share_url, passcode=req.passcode, pdir_fid=req.pdir_fid)
         for row in data.get("files", []):
             row["frame_hint"] = frame_hint(row.get("file_name"))[0]
@@ -49,11 +51,14 @@ async def save_manual(req: SaveTransferRequest):
         settings, title=req.title, category=req.category, year=req.year, season=req.season
     )
     try:
-        quark = QuarkClient(settings.quark.cookie)
+        target = resolve_transfer_target(settings, req.account_id, req.account_token)
+        quark = QuarkClient(target.cookie)
         pwd_id = parse_share_id(req.share_url)
         stoken, _ = await quark.get_stoken(pwd_id, req.passcode)
 
-        if req.fid_list and req.fid_token_list:
+        if req.fid_list is not None or req.fid_token_list is not None:
+            if not req.fid_list or not req.fid_token_list or len(req.fid_list) != len(req.fid_token_list):
+                raise ValueError("请重新预览并选择文件，文件与令牌列表必须非空且一一对应")
             fid_list = req.fid_list
             token_list = req.fid_token_list
             pdir_fid = req.pdir_fid
@@ -68,7 +73,9 @@ async def save_manual(req: SaveTransferRequest):
                 {ep for c in candidates if not c.get("dir") for ep in [extract_episode_number(c.get("file_name", ""))] if ep}
             )
 
+        validate_target(settings, target)
         target_fid, normalized_dir = await quark.ensure_path(save_dir)
+        validate_target(settings, target)
         save_res = await quark.save_share_files(
             pwd_id=pwd_id,
             stoken=stoken,
@@ -79,10 +86,10 @@ async def save_manual(req: SaveTransferRequest):
         )
 
         strm_res = await after_transfer(settings, normalized_dir, req.category, target_fid, save_res,
-                                        enabled=req.trigger_smartstrm)
+                                        enabled=req.trigger_smartstrm, account_id=target.account_id, account_cookie=target.cookie)
 
         ep_desc = ", ".join(f"E{e:02d}" for e in ep_nums) if ep_nums else f"{len(fid_list)}项"
-        msg = f"已转存至 {normalized_dir} ({ep_desc}) · {strm_res['message']}"
+        msg = f"已转存至 {target.name} → {normalized_dir} ({ep_desc}) · {strm_res['message']}"
         add_log(
             title=req.title,
             action="manual_save",
@@ -94,6 +101,7 @@ async def save_manual(req: SaveTransferRequest):
             episodes=ep_desc,
             smartstrm_triggered=bool(legacy_result(strm_res).get("ok")),
             quark302_queued=bool(strm_res.get("queued")),
+            account_id=target.account_id,
         )
         await send_notification(
             settings.notify,
@@ -103,6 +111,8 @@ async def save_manual(req: SaveTransferRequest):
         )
         return {
             "ok": True,
+            "account_id": target.account_id,
+            "account_name": target.name,
             "save_dir": normalized_dir,
             "count": len(fid_list),
             "smartstrm": legacy_result(strm_res),
@@ -118,6 +128,7 @@ async def save_manual(req: SaveTransferRequest):
             message=str(e),
             share_url=req.share_url,
             save_dir=save_dir,
+            account_id=req.account_id,
         )
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -129,6 +140,8 @@ async def auto_best_save(req: AutoBestSaveRequest):
         settings, title=req.title, category=req.category, year=req.year, season=req.season
     )
     try:
+        target = resolve_transfer_target(settings, req.account_id, req.account_token)
+        quark = QuarkClient(target.cookie)
         items = await search_quark_resources(
             settings.pansou,
             keyword=req.title,
@@ -138,7 +151,6 @@ async def auto_best_save(req: AutoBestSaveRequest):
         if not items:
             raise RuntimeError("PanSou 未搜索到相关夸克资源")
 
-        quark = QuarkClient(settings.quark.cookie)
         async def load(item):
             pwd_id = parse_share_id(item["url"])
             stoken, _ = await quark.get_stoken(pwd_id, item.get("password", ""))
@@ -146,12 +158,16 @@ async def auto_best_save(req: AutoBestSaveRequest):
             return pwd_id, stoken, parent, files
 
         errors = []
+        submitted = False
         async for item, result in ranked_shares(items[:5], load, req.title + " " + req.quality_prefer, errors):
             try:
                 pwd_id, stoken, pdir_fid, candidates = result
+                validate_target(settings, target)
                 target_fid, normalized_dir = await quark.ensure_path(save_dir)
                 fid_list = [c["fid"] for c in candidates]
                 token_list = [c["share_fid_token"] for c in candidates]
+                validate_target(settings, target)
+                submitted = True
                 save_res = await quark.save_share_files(
                     pwd_id=pwd_id,
                     stoken=stoken,
@@ -160,8 +176,8 @@ async def auto_best_save(req: AutoBestSaveRequest):
                     fid_token_list=token_list,
                     pdir_fid=pdir_fid,
                 )
-                strm_res = await after_transfer(settings, normalized_dir, req.category, target_fid, save_res)
-                msg = f"自动选优转存成功 ({item['title'][:40]}) -> {normalized_dir} · {strm_res['message']}"
+                strm_res = await after_transfer(settings, normalized_dir, req.category, target_fid, save_res, account_id=target.account_id, account_cookie=target.cookie)
+                msg = f"自动选优转存成功 ({item['title'][:40]}) -> {target.name} → {normalized_dir} · {strm_res['message']}"
                 add_log(
                     title=req.title,
                     action="auto_best_save",
@@ -172,6 +188,7 @@ async def auto_best_save(req: AutoBestSaveRequest):
                     files_count=len(fid_list),
                     smartstrm_triggered=bool(legacy_result(strm_res).get("ok")),
                     quark302_queued=bool(strm_res.get("queued")),
+                    account_id=target.account_id,
                 )
                 await send_notification(
                     settings.notify,
@@ -181,6 +198,8 @@ async def auto_best_save(req: AutoBestSaveRequest):
                 return {
                     "ok": True,
                     "chosen": item,
+                    "account_id": target.account_id,
+                    "account_name": target.name,
                     "save_dir": normalized_dir,
                     "count": len(fid_list),
                     "smartstrm": legacy_result(strm_res),
@@ -188,10 +207,12 @@ async def auto_best_save(req: AutoBestSaveRequest):
                     "message": msg,
                 }
             except Exception as inner_e:
+                if submitted:
+                    raise RuntimeError("转存已提交或结果未确认，请先检查所选网盘与任务记录，不自动尝试其他来源") from inner_e
                 errors.append(str(inner_e))
                 continue
         last_err = errors[-1] if errors else "未找到可转存视频或目录"
         raise RuntimeError(f"前 5 条夸克链接均无效或无法转存 ({last_err})")
     except Exception as e:
-        add_log(title=req.title, action="auto_best_save", status="error", message=str(e), save_dir=save_dir)
+        add_log(title=req.title, action="auto_best_save", status="error", message=str(e), save_dir=save_dir, account_id=req.account_id)
         raise HTTPException(status_code=400, detail=str(e))

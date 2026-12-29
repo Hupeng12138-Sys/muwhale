@@ -101,11 +101,11 @@ class QuarkClient:
                 "message": f"已登录: {nickname}",
             }
 
-    async def list_dir(self, pdir_fid: str = "0", size: int = 100) -> List[Dict[str, Any]]:
+    async def list_dir(self, pdir_fid: str = "0", size: int = 100, page: int = 1) -> List[Dict[str, Any]]:
         params = {
             **QUARK_BASE_PARAMS,
             "pdir_fid": pdir_fid,
-            "_page": 1,
+            "_page": page,
             "_size": size,
             "_fetch_total": 1,
             "_sort": "file_type:asc,file_name:asc",

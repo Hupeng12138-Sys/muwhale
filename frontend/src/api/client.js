@@ -76,8 +76,13 @@ export const api = {
     request('/api/pansou/auto-best', { method: 'POST', body: JSON.stringify(payload) }),
 
   // Quark
+  transferAccounts: (options = {}) => request('/api/quark/accounts', options),
   checkQuarkAccount: () => request('/api/quark/account'),
-  listQuarkDirs: (pdirFid = '0') => request(`/api/quark/dirs?pdir_fid=${encodeURIComponent(pdirFid)}`),
+  listQuarkDirs: (pdirFid = '0', options = {}) => {
+    const { account_id = 'cineflow', account_token = '', page = 1, ...requestOptions } = options
+    const params = new URLSearchParams({ pdir_fid: pdirFid, account_id, account_token, page: String(page) })
+    return request(`/api/quark/dirs?${params}`, requestOptions)
+  },
   suggestDir: (title, category = 'tv', year = '', season = 1, options = {}) => {
     const p = new URLSearchParams({ title, category, year: year || '', season: String(season) })
     return request(`/api/quark/suggest-dir?${p.toString()}`, options)

@@ -54,11 +54,6 @@ function openDownload(item) {
 }
 
 function openSubscribe(item) {
-  if (item?.media_type === 'movie' && isItemSubscribed(item)) {
-    activeTab.value = 'subscriptions'
-    pushToast({ type: 'info', text: `《${item.title}》已在订阅列表中，已切换到追剧管理` })
-    return
-  }
   subscribeItem.value = item
   showSubscribe.value = true
 }
@@ -204,7 +199,7 @@ onUnmounted(() => {
         @toast="pushToast"
         @go-settings="activeTab = 'settings'"
       />
-      <SubscriptionsView
+      <SubscriptionsView @subscribe-more="openSubscribe"
         v-else-if="activeTab === 'subscriptions'"
         @toast="pushToast"
         @changed="subsList = $event"

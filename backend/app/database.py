@@ -29,7 +29,9 @@ def get_conn():
 def init_db():
     with get_conn() as conn:
         columns = {row[1] for row in conn.execute("PRAGMA table_info(transfer_logs)")}
-        if columns and "quark302_queued" not in columns:
+        old_sub_columns = {row[1] for row in conn.execute("PRAGMA table_info(subscriptions)")}
+        needs_accounts = bool(old_sub_columns and "account_id" not in old_sub_columns)
+        if (columns and "quark302_queued" not in columns) or needs_accounts:
             backup = DB_PATH.with_name(f"{DB_PATH.name}.bak.302-{datetime.now():%Y%m%d-%H%M%S-%f}")
             os.close(os.open(backup, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
             dest = sqlite3.connect(backup)
@@ -94,6 +96,16 @@ def init_db():
         )
         if "quark302_queued" not in {row[1] for row in conn.execute("PRAGMA table_info(transfer_logs)")}:
             conn.execute("ALTER TABLE transfer_logs ADD COLUMN quark302_queued INTEGER DEFAULT 0")
+        for table in ("subscriptions", "transfer_logs"):
+            fields = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+            if "account_id" not in fields:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN account_id TEXT NOT NULL DEFAULT 'cineflow'")
+        if "account_token" not in {row[1] for row in conn.execute("PRAGMA table_info(subscriptions)")}:
+            conn.execute("ALTER TABLE subscriptions ADD COLUMN account_token TEXT NOT NULL DEFAULT ''")
+        for name in ("uq_sub_tmdb", "uq_sub_douban", "uq_sub_savedir"):
+            fields = [row[2] for row in conn.execute(f"PRAGMA index_info({name})")]
+            if fields and "account_id" not in fields:
+                conn.execute(f"DROP INDEX {name}")
     ensure_subscription_unique_indexes(allow_backup=True)
 
 
@@ -105,23 +117,23 @@ def find_subscription_conflicts(conn: sqlite3.Connection) -> Dict[str, List[Dict
     }
     queries = {
         "tmdb": """
-            SELECT media_type, tmdb_id AS key_val, season, GROUP_CONCAT(id) AS ids, GROUP_CONCAT(title, ' / ') AS titles
+            SELECT account_id, media_type, tmdb_id AS key_val, season, GROUP_CONCAT(id) AS ids, GROUP_CONCAT(title, ' / ') AS titles
             FROM subscriptions
             WHERE tmdb_id IS NOT NULL
-            GROUP BY media_type, tmdb_id, season
+            GROUP BY account_id, media_type, tmdb_id, season
             HAVING COUNT(*) > 1
         """,
         "douban": """
-            SELECT media_type, douban_id AS key_val, season, GROUP_CONCAT(id) AS ids, GROUP_CONCAT(title, ' / ') AS titles
+            SELECT account_id, media_type, douban_id AS key_val, season, GROUP_CONCAT(id) AS ids, GROUP_CONCAT(title, ' / ') AS titles
             FROM subscriptions
             WHERE douban_id != ''
-            GROUP BY media_type, douban_id, season
+            GROUP BY account_id, media_type, douban_id, season
             HAVING COUNT(*) > 1
         """,
         "savedir": """
-            SELECT media_type, save_dir AS key_val, season, GROUP_CONCAT(id) AS ids, GROUP_CONCAT(title, ' / ') AS titles
+            SELECT account_id, media_type, save_dir AS key_val, season, GROUP_CONCAT(id) AS ids, GROUP_CONCAT(title, ' / ') AS titles
             FROM subscriptions
-            GROUP BY media_type, save_dir, season
+            GROUP BY account_id, media_type, save_dir, season
             HAVING COUNT(*) > 1
         """,
     }
@@ -129,6 +141,7 @@ def find_subscription_conflicts(conn: sqlite3.Connection) -> Dict[str, List[Dict
         for row in conn.execute(sql).fetchall():
             conflicts[kind].append(
                 {
+                    "account_id": row["account_id"],
                     "media_type": row["media_type"],
                     "key": row["key_val"],
                     "season": row["season"],
@@ -187,17 +200,17 @@ def ensure_subscription_unique_indexes(allow_backup: bool = False) -> Dict[str, 
     index_sql = {
         "tmdb": """
             CREATE UNIQUE INDEX IF NOT EXISTS uq_sub_tmdb
-                ON subscriptions(media_type, tmdb_id, season)
+                ON subscriptions(account_id, media_type, tmdb_id, season)
                 WHERE tmdb_id IS NOT NULL
         """,
         "douban": """
             CREATE UNIQUE INDEX IF NOT EXISTS uq_sub_douban
-                ON subscriptions(media_type, douban_id, season)
+                ON subscriptions(account_id, media_type, douban_id, season)
                 WHERE douban_id != ''
         """,
         "savedir": """
             CREATE UNIQUE INDEX IF NOT EXISTS uq_sub_savedir
-                ON subscriptions(media_type, save_dir, season)
+                ON subscriptions(account_id, media_type, save_dir, season)
         """,
     }
     backup_file = ""
@@ -271,14 +284,15 @@ def add_log(
     episodes: str = "",
     smartstrm_triggered: bool = False,
     quark302_queued: bool = False,
+    account_id: str = "cineflow",
 ) -> int:
     with get_conn() as conn:
         cur = conn.execute(
             """
             INSERT INTO transfer_logs (
                 subscription_id, title, action, share_url, save_dir,
-                files_count, episodes, smartstrm_triggered, status, message, created_at, quark302_queued
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                files_count, episodes, smartstrm_triggered, status, message, created_at, quark302_queued, account_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 subscription_id,
@@ -293,6 +307,7 @@ def add_log(
                 message,
                 now_str(),
                 int(quark302_queued),
+                account_id,
             ),
         )
         return cur.lastrowid

@@ -3,6 +3,9 @@ import { ref, computed, watch, onUnmounted } from 'vue'
 import { X, Search, RefreshCw, Sparkles, FolderOpen, Download, ChevronDown, ChevronRight, FileVideo, Folder, ArrowUpDown } from 'lucide-vue-next'
 import { api } from '../api/client'
 import { useModalFocus } from '../composables/useModalFocus'
+import { useTransferAccounts } from '../composables/useTransferAccounts'
+import TransferAccountPicker from './TransferAccountPicker.vue'
+import TransferFolderPicker from './TransferFolderPicker.vue'
 
 const props = defineProps({
   show: Boolean,
@@ -17,9 +20,16 @@ useModalFocus({
   showGetter: () => props.show,
   dialogRef,
   initialFocusRef: closeBtnRef,
-  onClose: () => emit('close'),
+  onClose: () => closeDialog(),
 })
 
+const { accounts, accountId, targetAccount, accountSignature, accountsLoading, accountsError, loadAccounts, clearAccounts } = useTransferAccounts()
+const writeBusy = computed(() => autoSaving.value || !!savingUrl.value)
+function closeDialog() { if (!writeBusy.value) emit('close') }
+function confirmTarget(action) {
+  if (!targetAccount.value?.available || writeBusy.value) return false
+  return window.confirm(action + '到「' + targetAccount.value.name + '」的目录：\n' + saveDir.value.trim() + '\n请确认账号与目录。')
+}
 const keyword = ref('')
 const saveDir = ref('')
 const category = ref('tv')
@@ -87,11 +97,11 @@ const isSeasonValid = computed(() => {
 })
 
 function buildDirSignature() {
-  return `${props.item?.title || ''}|${category.value}|${props.item?.year || ''}|${category.value === 'movie' ? 1 : season.value}`
+  return `${accountSignature.value}|${props.item?.title || ''}|${category.value}|${props.item?.year || ''}|${category.value === 'movie' ? 1 : season.value}`
 }
 
 const isDirStale = computed(() => {
-  if (!isSeasonValid.value) return true
+  if (!targetAccount.value?.available || accountsLoading.value || !isSeasonValid.value) return true
   if (dirManuallyEdited.value) return !saveDir.value.trim()
   return dirLoading.value || !saveDir.value.trim() || lastAutoDirSignature.value !== buildDirSignature()
 })
@@ -138,6 +148,7 @@ function resetPreviewState() {
 }
 
 function cancelAllRequests() {
+  clearAccounts()
   cancelDir()
   cancelSearch()
   cancelPreview()
@@ -164,11 +175,19 @@ watch(
     results.value = []
     resetPreviewState()
 
+    await loadAccounts('cineflow', true)
+    if (!props.show || props.item !== currentItem) return
     await updateSuggestedDir(true)
     if (!props.show || props.item !== currentItem) return
     await doSearch(false)
   }
 )
+
+watch(accountSignature, (next, previous) => {
+  if (!props.show || next === previous) return
+  resetPreviewState(); cancelDir(); dirManuallyEdited.value = false; saveDir.value = ''; lastAutoDirSignature.value = ''
+  if (next) updateSuggestedDir(true)
+})
 
 async function updateSuggestedDir(force = false) {
   if (!props.item) return
@@ -253,10 +272,13 @@ async function handleAutoBest() {
     emit('toast', { type: 'info', text: '正在更新推荐目录，请稍候再转存' })
     return
   }
+  if (!confirmTarget('自动选优转存')) return
   autoSaving.value = true
   try {
     const isMov = category.value === 'movie'
     const res = await api.autoBestSave({
+      account_id: accountId.value,
+      account_token: targetAccount.value.account_token,
       title: keyword.value.trim() || props.item.title,
       media_type: isMov ? 'movie' : props.item.media_type || 'tv',
       category: category.value,
@@ -274,6 +296,7 @@ async function handleAutoBest() {
 }
 
 async function fetchSharePreview(resItem, pdirFid = '0') {
+  if (!targetAccount.value?.available || writeBusy.value) { emit('toast', { type: 'error', text: '请先选择有效的目标账号' }); return }
   cancelPreview()
   const seq = previewSeq
   const controller = new AbortController()
@@ -285,6 +308,8 @@ async function fetchSharePreview(resItem, pdirFid = '0') {
   try {
     const data = await api.previewShare(
       {
+        account_id: accountId.value,
+        account_token: targetAccount.value.account_token,
         share_url: resItem.url,
         passcode: resItem.password || '',
         pdir_fid: pdirFid,
@@ -325,10 +350,13 @@ async function handleManualSave(resItem, useSelected = false) {
     emit('toast', { type: 'info', text: '正在更新推荐目录，请稍候再转存' })
     return
   }
+  if (!confirmTarget('转存所选内容')) return
   savingUrl.value = resItem.url
   try {
     const isMov = category.value === 'movie'
     const payload = {
+      account_id: accountId.value,
+      account_token: targetAccount.value.account_token,
       title: props.item?.title || keyword.value,
       media_type: isMov ? 'movie' : props.item?.media_type || 'tv',
       category: category.value,
@@ -375,7 +403,7 @@ function formatSize(bytes) {
   <div
     v-if="show"
     class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm sm:p-4"
-    @click.self="$emit('close')"
+    @click.self="closeDialog"
   >
     <div
       ref="dialogRef"
@@ -395,7 +423,7 @@ function formatSize(bytes) {
           ref="closeBtnRef"
           type="button"
           aria-label="关闭下载弹窗"
-          @click="$emit('close')"
+          @click="closeDialog"
           class="p-1.5 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white focus:outline-none focus:ring-2 focus:ring-cyan-400"
         >
           <X class="w-5 h-5" />
@@ -403,7 +431,8 @@ function formatSize(bytes) {
       </div>
 
       <!-- Search + Target Directory Bar -->
-      <div class="p-4 space-y-3 bg-panel/60 border-b border-white/5">
+      <div class="p-4 space-y-3 max-h-[52vh] overflow-y-auto bg-panel/60 border-b border-white/5">
+        <TransferAccountPicker v-model="accountId" :accounts="accounts" :loading="accountsLoading" :error="accountsError" :disabled="writeBusy" @reload="loadAccounts()" />
         <div class="flex flex-wrap gap-2">
           <div class="flex-1 min-w-[200px] flex items-center gap-2 bg-canvas border border-white/10 rounded-lg px-3 py-2">
             <Search class="w-4 h-4 text-slate-400" />
@@ -432,7 +461,7 @@ function formatSize(bytes) {
           </button>
           <button
             @click="handleAutoBest"
-            :disabled="autoSaving || isDirStale"
+            :disabled="writeBusy || isDirStale"
             class="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-gradient-to-r from-cyan-500 to-emerald-500 hover:opacity-90 text-slate-950 font-semibold text-sm transition disabled:opacity-50"
           >
             <Sparkles class="w-4 h-4" />
@@ -444,6 +473,7 @@ function formatSize(bytes) {
           <div class="sm:col-span-3 flex gap-2">
             <select
               v-model="category"
+              :disabled="writeBusy"
               @change="updateSuggestedDir"
               class="w-full bg-canvas border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
             >
@@ -455,6 +485,7 @@ function formatSize(bytes) {
             <input
               v-if="category !== 'movie'"
               v-model.number="season"
+              :disabled="writeBusy"
               @input="updateSuggestedDir(false)"
               @change="updateSuggestedDir(false)"
               type="number"
@@ -469,6 +500,7 @@ function formatSize(bytes) {
             <FolderOpen class="w-4 h-4 text-cyan-400 shrink-0" />
             <input
               v-model="saveDir"
+              :disabled="writeBusy"
               @input="handleDirInput"
               type="text"
               placeholder="夸克保存目录，如 /影视/电视剧/剧名/Season 1"
@@ -476,6 +508,8 @@ function formatSize(bytes) {
             />
           </div>
         </div>
+        <TransferFolderPicker :account="targetAccount" :disabled="writeBusy" @select="saveDir = $event; handleDirInput()" />
+        <p v-if="targetAccount?.available" class="text-xs text-cyan-200 break-all">本次保存：{{ targetAccount.name }} → {{ saveDir || '请选择目录' }}</p>
         <div v-if="!isSeasonValid" class="text-[11px] text-rose-400">
           季数必须为大于等于 1 的整数
         </div>
@@ -586,7 +620,7 @@ function formatSize(bytes) {
               </button>
               <button
                 @click="handleManualSave(r, false)"
-                :disabled="savingUrl === r.url || isDirStale"
+                :disabled="writeBusy || isDirStale"
                 class="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-medium text-xs transition disabled:opacity-50"
               >
                 <Download class="w-3.5 h-3.5" />
@@ -605,7 +639,7 @@ function formatSize(bytes) {
                 </span>
                 <button
                   @click="handleManualSave(r, true)"
-                  :disabled="savingUrl === r.url || selectedFids.length === 0 || isDirStale"
+                  :disabled="writeBusy || selectedFids.length === 0 || isDirStale"
                   class="px-3 py-1 rounded-md bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-medium text-xs disabled:opacity-40"
                 >
                   仅转存选中项

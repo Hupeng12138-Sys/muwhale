@@ -1,4 +1,4 @@
-"""Multi-account Quark Cookie + mobile-param storages (read-only playback/STRM sync)."""
+"""Shared Quark Cookie account registry for transfers, playback and STRM sync."""
 import re
 import secrets
 
@@ -105,7 +105,7 @@ class CookieStores:
         if self.db.execute("SELECT 1 FROM cookie_storages WHERE name=?", (name,)).fetchone():
             raise Problem("存储名称已存在")
         if self.db.execute("SELECT count(*) FROM cookie_storages").fetchone()[0] >= 20:
-            raise Problem("最多添加 20 个 Cookie 播放账号")
+            raise Problem("最多添加 20 个 Cookie 账号")
         cookie = validate_cookie(cookie)
         mobile = validate_mobile(mobile)
         aid = "ck_" + secrets.token_hex(8)
@@ -152,6 +152,11 @@ class CookieStores:
             raise Problem("Cookie 存储不存在")
         if self.db.execute("SELECT 1 FROM tv_tasks WHERE aid=? LIMIT 1", (aid,)).fetchone():
             raise Problem("该账号仍有关联的同步任务，请先在「任务管理」删除任务后再移除账号")
+        from app.database import get_conn
+        with get_conn() as conn:
+            fields = {row[1] for row in conn.execute("PRAGMA table_info(subscriptions)")}
+            if "account_id" in fields and conn.execute("SELECT 1 FROM subscriptions WHERE account_id=? LIMIT 1", (aid,)).fetchone():
+                raise Problem("该账号仍有关联追剧，请先修改追剧的目标账号或取消追剧")
         self.db.execute("DELETE FROM cookie_storages WHERE aid=?", (aid,))
         self.db.commit()
         self.lib.refresh(self.lib.configured_cookie)

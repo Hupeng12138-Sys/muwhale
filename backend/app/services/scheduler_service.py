@@ -10,10 +10,27 @@ from app.services.pansou_service import ranked_shares, search_quark_resources
 from app.services.quark_service import QuarkClient, extract_episode_number, parse_share_id
 from app.services.settings_service import get_settings
 from app.services.strm_service import after_transfer, legacy_result
+from app.services.transfer_accounts import list_transfer_accounts, resolve_transfer_target, validate_target
 
 logger = logging.getLogger("quarkpilot.scheduler")
 
 scheduler = AsyncIOScheduler()
+_running_subscriptions = set()
+
+
+def subscription_is_running(sub_id):
+    return sub_id in _running_subscriptions
+
+
+def _public_subscription(row):
+    d = dict(row)
+    d["saved_episodes"] = parse_json_list(d.get("saved_episodes"))
+    d["enabled"] = bool(d.get("enabled"))
+    d["auto_rename"] = bool(d.get("auto_rename"))
+    accounts = {v["account_id"]: v for v in list_transfer_accounts(get_settings())}
+    target = accounts.get(d.get("account_id", "cineflow"))
+    d["account_name"] = target["name"] if target else "已移除的账号"
+    return d
 
 
 def get_subscription(sub_id: int) -> Optional[Dict[str, Any]]:
@@ -21,24 +38,13 @@ def get_subscription(sub_id: int) -> Optional[Dict[str, Any]]:
         row = conn.execute("SELECT * FROM subscriptions WHERE id = ?", (sub_id,)).fetchone()
         if not row:
             return None
-        d = dict(row)
-        d["saved_episodes"] = parse_json_list(d.get("saved_episodes"))
-        d["enabled"] = bool(d.get("enabled"))
-        d["auto_rename"] = bool(d.get("auto_rename"))
-        return d
+        return _public_subscription(row)
 
 
 def list_subscriptions() -> List[Dict[str, Any]]:
     with get_conn() as conn:
         rows = conn.execute("SELECT * FROM subscriptions ORDER BY id DESC").fetchall()
-        out = []
-        for r in rows:
-            d = dict(r)
-            d["saved_episodes"] = parse_json_list(d.get("saved_episodes"))
-            d["enabled"] = bool(d.get("enabled"))
-            d["auto_rename"] = bool(d.get("auto_rename"))
-            out.append(d)
-        return out
+        return [_public_subscription(row) for row in rows]
 
 
 async def _pick_files_from_share(
@@ -76,6 +82,16 @@ async def _pick_files_from_share(
 
 
 async def run_subscription_check(sub_id: int) -> Dict[str, Any]:
+    if sub_id in _running_subscriptions:
+        return {"ok": False, "message": "该订阅正在检查或转存"}
+    _running_subscriptions.add(sub_id)
+    try:
+        return await _run_subscription_check(sub_id)
+    finally:
+        _running_subscriptions.discard(sub_id)
+
+
+async def _run_subscription_check(sub_id: int) -> Dict[str, Any]:
     sub = get_subscription(sub_id)
     if not sub:
         return {"ok": False, "message": "订阅不存在"}
@@ -85,7 +101,8 @@ async def run_subscription_check(sub_id: int) -> Dict[str, Any]:
     saved_eps: List[int] = [int(x) for x in sub.get("saved_episodes", []) if str(x).isdigit()]
 
     try:
-        quark = QuarkClient(settings.quark.cookie)
+        target = resolve_transfer_target(settings, sub.get("account_id", "cineflow"), sub.get("account_token", ""))
+        quark = QuarkClient(target.cookie)
     except Exception as e:
         msg = f"夸克未就绪: {e}"
         _update_sub_status(sub_id, msg)
@@ -141,21 +158,23 @@ async def run_subscription_check(sub_id: int) -> Dict[str, Any]:
         except Exception as e:
             msg = f"PanSou 搜索失败: {e}"
             _update_sub_status(sub_id, msg)
-            add_log(title=title, action="subscribe_check", status="error", message=msg, subscription_id=sub_id)
+            add_log(title=title, action="subscribe_check", status="error", message=msg, subscription_id=sub_id, account_id=sub.get("account_id", "cineflow"))
             await send_notification(settings.notify, f"追剧搜索失败: {title}", msg, is_error=True)
             return {"ok": False, "message": msg}
 
     if not to_save:
         msg = "暂无新剧集更新"
         _update_sub_status(sub_id, msg)
-        add_log(title=title, action="subscribe_check", status="skipped", message=msg, subscription_id=sub_id)
+        add_log(title=title, action="subscribe_check", status="skipped", message=msg, subscription_id=sub_id, account_id=sub.get("account_id", "cineflow"))
         return {"ok": True, "updated": False, "message": msg}
 
     # 3. Ensure target folder & save files
     try:
+        validate_target(settings, target)
         target_fid, normalized_dir = await quark.ensure_path(sub["save_dir"])
         fid_list = [f["fid"] for f in to_save]
         token_list = [f["share_fid_token"] for f in to_save]
+        validate_target(settings, target)
         save_res = await quark.save_share_files(
             pwd_id=pwd_id,
             stoken=stoken,
@@ -168,9 +187,9 @@ async def run_subscription_check(sub_id: int) -> Dict[str, Any]:
         merged_eps = sorted(set(saved_eps + new_eps))
         ep_desc = ", ".join(f"E{e:02d}" for e in new_eps) if new_eps else f"{len(to_save)}个文件"
 
-        strm_res = await after_transfer(settings, normalized_dir, sub["category"], target_fid, save_res)
+        strm_res = await after_transfer(settings, normalized_dir, sub["category"], target_fid, save_res, account_id=target.account_id, account_cookie=target.cookie)
 
-        summary = f"转存成功 ({ep_desc}) · {strm_res['message']}"
+        summary = f"{target.name} → {normalized_dir} · 转存成功 ({ep_desc}) · {strm_res['message']}"
         with get_conn() as conn:
             conn.execute(
                 """
@@ -202,6 +221,7 @@ async def run_subscription_check(sub_id: int) -> Dict[str, Any]:
             episodes=ep_desc,
             smartstrm_triggered=bool(legacy_result(strm_res).get("ok")),
             quark302_queued=bool(strm_res.get("queued")),
+            account_id=target.account_id,
         )
 
         notify_body = (
@@ -224,6 +244,7 @@ async def run_subscription_check(sub_id: int) -> Dict[str, Any]:
             subscription_id=sub_id,
             share_url=chosen_share_url,
             save_dir=sub["save_dir"],
+            account_id=sub.get("account_id", "cineflow"),
         )
         await send_notification(settings.notify, f"追剧转存失败: {title}", msg, is_error=True)
         return {"ok": False, "message": msg}
@@ -251,11 +272,12 @@ def sync_subscription_jobs():
         if not sub["enabled"]:
             continue
 
+        account = sub.get("account_id", "cineflow")
         mtype = sub.get("media_type") or "tv"
         season = sub.get("season") or 1
-        tmdb_key = (mtype, sub["tmdb_id"], season) if sub.get("tmdb_id") is not None else None
-        douban_key = (mtype, sub["douban_id"].strip(), season) if (sub.get("douban_id") or "").strip() else None
-        dir_key = (mtype, (sub.get("save_dir") or "").strip(), season)
+        tmdb_key = (account, mtype, sub["tmdb_id"], season) if sub.get("tmdb_id") is not None else None
+        douban_key = (account, mtype, sub["douban_id"].strip(), season) if (sub.get("douban_id") or "").strip() else None
+        dir_key = (account, mtype, (sub.get("save_dir") or "").strip(), season)
 
         if (tmdb_key and tmdb_key in seen_tmdb) or (douban_key and douban_key in seen_douban) or (dir_key in seen_savedir):
             logger.warning("Skipping duplicate conflicting subscription job sub_%s (%s)", sub["id"], sub.get("title"))

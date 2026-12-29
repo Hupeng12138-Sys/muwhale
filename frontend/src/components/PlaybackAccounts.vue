@@ -375,7 +375,7 @@ onBeforeUnmount(() => clearInterval(timer))
               </span>
             </div>
             <p class="text-[11px] text-slate-400 mt-0.5">
-              {{ s.type === 'quark_cookie_primary' ? '主账号（联动自动追剧转存）' : '独立播放账号（只读同步）' }}
+              {{ s.type === 'quark_cookie_primary' ? '默认主账号（可转存与播放）' : '独立 Cookie 账号（可选择转存与同步）' }}
               · Cookie {{ s.has_cookie ? '已配置' : '未配置' }}
               · 移动参数 {{ s.has_mobile ? '已配置' : '未配置' }}
             </p>

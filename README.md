@@ -1,3 +1,11 @@
+> 本仓库为 [Hupeng12138-Sys 的 MuWhale Fork](https://github.com/Hupeng12138-Sys/muwhale)，基于 [beichen123-hub/muwhale](https://github.com/beichen123-hub/muwhale)（原 CineFlow）。保留原作者署名和许可证。
+
+## 本 Fork 2.3.0：保存时选择网盘账号
+
+搜索转存、选集转存、自动选优和追剧均可选择目标夸克账号与目录。复用「播放 → 存储管理」中的多个 Cookie 账号；切换账号自动清空旧预览和文件勾选，账号失效不会改存到主账号。追剧支持修改保存目标，同一剧可在不同账号独立追更，STRM 只联动所选账号的任务。
+
+使用与保留数据升级详见 [2.3.0 多账号保存说明](docs/fork-v2.3.0.md)。本 Fork 镜像为 `ghcr.io/hupeng12138-sys/muwhale:latest`，或在更新源码后运行 `docker compose up -d --build`。
+
 <p align="center">
   <img src="docs/logo.png" alt="幕鲸 MuWhale" width="112" />
 </p>
@@ -83,7 +91,7 @@
 ### 内置「夸克移动端参数获取指南」独立页面（一键跳转 & 复制过滤域名）
 ![移动端参数获取指南](docs/screenshots/mobile-guide.png)
 
-### 一站式后台设置（唯一主存储 / 三段路径映射 / Emby 自动刷新）
+### 一站式后台设置（默认主存储 / 三段路径映射 / Emby 自动刷新）
 ![后台设置](docs/screenshots/settings.png)
 
 ### 手机端深度适配（3 列海报墙 + 悬浮玻璃底栏 + 底部抽屉弹窗）
@@ -97,7 +105,7 @@
 
 ```text
 豆瓣 / TMDB 热门海报墙（2000-2026 年份筛选 + 四方评分）
-   ├── 点击「下载」→ PanSou 搜夸克资源 → 预览选集 / 一键选优 → 转存至唯一主存储账号
+   ├── 点击「下载」→ PanSou 搜夸克资源 → 预览选集 / 一键选优 → 选择目标夸克账号与目录后转存
    └── 点击「订阅」→ Cron 定时搜新集 → 增量转存缺失集数（自动过滤广告文件）
                          │
                          ├──→ 实时推送入库通知（Telegram / 企业微信 / Bark / Webhook）
@@ -156,7 +164,7 @@
 适用于 **飞牛 fnOS、群晖、极空间、威联通、绿联 NAS** 及任意 Docker 主机：
 
 ```bash
-git clone https://github.com/beichen123-hub/muwhale.git
+git clone https://github.com/Hupeng12138-Sys/muwhale.git
 cd muwhale
 cp .env.example .env   # 可按需修改 STRM_HOST_DIR（须同时挂载到 Emby）
 docker compose up -d --build
@@ -167,7 +175,7 @@ docker compose up -d --build
 - **飞牛影视试验代理入口**：`http://<设备IP>:8100`
 
 > 如需与 Emby 联动，请确保 `STRM_HOST_DIR` 对应的宿主机目录也挂载到了 Emby 容器（例如 Emby 挂载 `/media/MuWhale-STRM`，老用户继续保留原目录即可），并在幕鲸 **「设置 → 2. STRM 自动生成与 Emby 刷新联动」** 中填写 Emby 容器内路径。  
-> 仓库已配置 GitHub Actions 自动构建 `amd64 / arm64` 镜像到 GHCR，也可将 `image:` 设为 `ghcr.io/beichen123-hub/muwhale:latest` 直接拉取运行。
+> 仓库已配置 GitHub Actions 自动构建 `amd64 / arm64` 镜像到 GHCR，也可将 `image:` 设为 `ghcr.io/hupeng12138-sys/muwhale:latest` 直接拉取运行。
 
 ### 方式一（推荐）：飞牛 NAS（fnOS）免编译部署与升级
 
@@ -176,7 +184,7 @@ docker compose up -d --build
 ```yaml
 services:
   muwhale:
-    image: ghcr.io/beichen123-hub/muwhale:latest
+    image: ghcr.io/hupeng12138-sys/muwhale:latest
     container_name: muwhale
     restart: unless-stopped
     ports:
@@ -243,7 +251,7 @@ docker run -d \
 环境要求：**Python 3.11+**、**Node.js 20+**（仅构建前端时需要）：
 
 ```bash
-git clone https://github.com/beichen123-hub/muwhale.git /opt/muwhale
+git clone https://github.com/Hupeng12138-Sys/muwhale.git /opt/muwhale
 cd /opt/muwhale
 
 cd frontend && npm ci && npm run build && cd ..
@@ -260,7 +268,7 @@ DATA_DIR=/opt/muwhale/data Q302_STRM_DIR=/opt/muwhale/strm .venv/bin/uvicorn app
 ### 方式四：Windows 本机运行（无需 Docker）
 
 ```powershell
-git clone https://github.com/beichen123-hub/muwhale.git
+git clone https://github.com/Hupeng12138-Sys/muwhale.git
 cd muwhale
 
 cd frontend
@@ -292,7 +300,7 @@ cd frontend && npm ci && npm run dev
 ## 首次使用配置指南
 
 1. **登录与改密**：首次启动默认账号 `admin` / 密码 `admin123`（可通过 `ADMIN_USER` / `ADMIN_PASS` 环境变量自定义），登录后请立即在 **「设置 → 6. 登录账号密码设置」** 修改密码。
-2. **设置 → 1. 存储账号**：填入唯一主夸克账号 Cookie，点击 **「检测 Cookie 与容量」**，配置默认分类目录。
+2. **设置 → 1. 存储账号**：填入默认主账号 Cookie（其他账号可在「播放 → 存储管理」添加），点击 **「检测 Cookie 与容量」**，配置默认分类目录。
 3. **设置 → 3. PanSou 搜索服务**：填入 PanSou API 地址并测试连通性。
 4. **播放 → 302 播放策略**：开启内置 302 播放网关，填写 Emby 真实后端地址（如 `http://192.168.1.10:8096`）和写入 STRM 的播放入口（如 `http://192.168.1.10:8099`），选择播放模式（推荐 `智能回落`）。
 5. **播放 → 存储管理**：主账号可自定义重命名并补充移动端参数；如需多个夸克账号，点 **「+ 添加夸克账号」**（参数获取见 [docs/quark-mobile-capture.md](docs/quark-mobile-capture.md)）。

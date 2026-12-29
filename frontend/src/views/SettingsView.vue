@@ -165,7 +165,7 @@ onMounted(load)
       <div>
         <h2 class="text-lg font-semibold text-white">系统设置</h2>
         <p class="text-xs text-slate-400 mt-0.5">
-          管理唯一存储账号、自动生成 STRM 与 Emby 刷新联动，以及搜索/通知/安全配置。302 转码播放请前往「播放」。
+          管理默认存储账号、STRM 与 Emby 联动及搜索/通知/安全配置。更多夸克账号在「播放 → 存储管理」添加，保存时可逐次选择。
         </p>
       </div>
       <button
@@ -184,7 +184,7 @@ onMounted(load)
       <div class="flex items-center justify-between gap-2 flex-wrap">
         <div class="flex items-center gap-2">
           <Cloud class="w-5 h-5 text-cyan-400" />
-          <h3 class="text-sm font-semibold text-white">1. 存储账号（唯一转存账号）</h3>
+          <h3 class="text-sm font-semibold text-white">1. 默认主存储账号</h3>
         </div>
         <button
           @click="testQuark"
@@ -207,7 +207,7 @@ onMounted(load)
       </div>
 
       <p class="text-xs text-slate-400">
-        仅配置一个主夸克账号：所有搜索转存与自动追更均写入此账号的默认目录。更换 Cookie 后，请在下方「STRM 自动生成与 Emby 刷新」重新确认绑定的播放账号。
+        此处维护默认主账号和分类目录模板。可在「播放 → 存储管理」添加其他夸克 Cookie 账号，搜索转存、自动选优和追剧均可选择目标账号。主账号的 TV 播放绑定仍在下方维护；其他账号使用各自的 STRM 任务。
       </p>
       <div>
         <label class="block text-xs text-slate-400 mb-1">夸克 Cookie（从 pan.quark.cn 浏览器 F12 请求头复制）</label>

@@ -3,6 +3,9 @@ import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
 import { X, BellPlus, RotateCcw } from 'lucide-vue-next'
 import { api } from '../api/client'
 import { useModalFocus } from '../composables/useModalFocus'
+import { useTransferAccounts } from '../composables/useTransferAccounts'
+import TransferAccountPicker from './TransferAccountPicker.vue'
+import TransferFolderPicker from './TransferFolderPicker.vue'
 
 const props = defineProps({
   show: Boolean,
@@ -14,6 +17,8 @@ const dialogRef = ref(null)
 const closeBtnRef = ref(null)
 const saveDirInputRef = ref(null)
 
+const { accounts, accountId, targetAccount, accountSignature, accountsLoading, accountsError, loadAccounts, clearAccounts } = useTransferAccounts()
+function closeDialog() { if (!submitting.value) emit('close') }
 const form = ref({
   title: '',
   category: 'tv',
@@ -48,7 +53,7 @@ let dirController = null
 let enrichController = null
 
 const isDirStale = computed(() => {
-  if (!isSeasonValid.value) return true
+  if (!targetAccount.value?.available || accountsLoading.value || !isSeasonValid.value) return true
   if (dirManuallyEdited.value) return !form.value.save_dir.trim()
   return dirLoading.value || !form.value.save_dir.trim() || lastAutoSignature.value !== buildDirSignature()
 })
@@ -62,10 +67,11 @@ const cronPresets = [
 ]
 
 function buildDirSignature() {
-  return `${form.value.title.trim()}|${form.value.category}|${String(form.value.year || '').trim()}|${form.value.season}`
+  return `${accountSignature.value}|${form.value.title.trim()}|${form.value.category}|${String(form.value.year || '').trim()}|${form.value.season}`
 }
 
 function cancelAsync() {
+  clearAccounts()
   formSeq += 1
   if (dirController) {
     dirController.abort()
@@ -81,7 +87,7 @@ useModalFocus({
   showGetter: () => props.show,
   dialogRef,
   initialFocusRef: closeBtnRef,
-  onClose: () => emit('close'),
+  onClose: () => closeDialog(),
 })
 
 onUnmounted(cancelAsync)
@@ -113,6 +119,8 @@ watch(
       run_immediately: true,
     }
 
+    await loadAccounts(currentItem.account_id || 'cineflow', !currentItem.account_id)
+    if (seq !== formSeq || !props.show) return
     await refreshDir(true, seq)
     if (seq !== formSeq || !props.show) return
 
@@ -150,6 +158,12 @@ watch(
     }
   }
 )
+
+watch(accountSignature, (next, previous) => {
+  if (!props.show || next === previous) return
+  dirReqSeq++; dirController?.abort(); dirManuallyEdited.value = false; form.value.save_dir = ''; lastAutoSignature.value = ''
+  if (next) refreshDir(true, formSeq)
+})
 
 async function refreshDir(force = false, expectedSeq = formSeq) {
   if (!isSeasonValid.value) {
@@ -237,10 +251,13 @@ async function submit() {
     emit('toast', { type: 'info', text: dirError.value || '正在更新推荐目录，请稍候或手动填写保存目录' })
     return
   }
+  if (!window.confirm('关注后将自动保存到「' + targetAccount.value.name + '」：\n' + form.value.save_dir + '\n确认目标账号与目录？')) return
   submitting.value = true
   try {
     await api.createSubscription({
       ...form.value,
+      account_id: accountId.value,
+      account_token: targetAccount.value.account_token,
       media_type: isMovie.value ? 'movie' : form.value.media_type,
       season: isMovie.value ? 1 : form.value.season,
       total_episodes: isMovie.value ? 0 : form.value.total_episodes,
@@ -263,7 +280,7 @@ async function submit() {
   <div
     v-if="show"
     class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm sm:p-4"
-    @click.self="$emit('close')"
+    @click.self="closeDialog"
   >
     <div
       ref="dialogRef"
@@ -282,7 +299,7 @@ async function submit() {
           ref="closeBtnRef"
           type="button"
           aria-label="关闭订阅弹窗"
-          @click="$emit('close')"
+          @click="closeDialog"
           class="p-1.5 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white focus:outline-none focus:ring-2 focus:ring-cyan-400"
         >
           <X class="w-5 h-5" />
@@ -349,6 +366,7 @@ async function submit() {
           </div>
         </div>
 
+        <TransferAccountPicker v-model="accountId" :accounts="accounts" :loading="accountsLoading" :error="accountsError" :disabled="submitting" @reload="loadAccounts()" />
         <div>
           <div class="flex items-center justify-between mb-1">
             <label class="text-xs text-slate-400">夸克保存目录（自动建目录，按设置同步 STRM）</label>
@@ -365,10 +383,13 @@ async function submit() {
           <input
             ref="saveDirInputRef"
             v-model="form.save_dir"
+            :disabled="submitting"
             @input="handleDirInput"
             placeholder="自动获取或手动输入夸克目录，如 /电视剧/剧名/Season 1"
             class="w-full rounded-lg bg-canvas border border-white/10 px-3 py-2 text-sm text-cyan-200 focus:outline-none focus:border-cyan-500"
           />
+          <TransferFolderPicker :account="targetAccount" :disabled="submitting" @select="form.save_dir = $event; handleDirInput()" />
+          <p v-if="targetAccount?.available" class="mt-1.5 text-xs text-cyan-200 break-all">持续保存：{{ targetAccount.name }} → {{ form.save_dir }}</p>
           <div v-if="dirError" class="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-amber-300">
             <span>{{ dirError }}</span>
             <button
@@ -427,7 +448,7 @@ async function submit() {
       </div>
 
       <div class="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-white/10 bg-panel/50">
-        <button type="button" @click="$emit('close')" class="px-4 py-2 rounded-lg text-sm text-slate-300 hover:bg-white/10">
+        <button type="button" @click="closeDialog" class="px-4 py-2 rounded-lg text-sm text-slate-300 hover:bg-white/10">
           取消
         </button>
         <button

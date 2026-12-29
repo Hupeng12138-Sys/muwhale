@@ -62,13 +62,18 @@ class AppSettings(BaseModel):
     notify: NotifySettings = Field(default_factory=NotifySettings)
 
 
-class SharePreviewRequest(BaseModel):
+class TransferAccountRequest(BaseModel):
+    account_id: str = Field("cineflow", min_length=1, max_length=100)
+    account_token: str = Field("", max_length=64)
+
+
+class SharePreviewRequest(TransferAccountRequest):
     share_url: str
     passcode: str = ""
     pdir_fid: str = "0"
 
 
-class SaveTransferRequest(BaseModel):
+class SaveTransferRequest(TransferAccountRequest):
     title: str
     media_type: str = "tv"
     category: str = "tv"
@@ -83,7 +88,7 @@ class SaveTransferRequest(BaseModel):
     trigger_smartstrm: bool = True
 
 
-class AutoBestSaveRequest(BaseModel):
+class AutoBestSaveRequest(TransferAccountRequest):
     title: str
     media_type: str = "tv"
     category: str = "tv"
@@ -93,7 +98,7 @@ class AutoBestSaveRequest(BaseModel):
     quality_prefer: str = "4K,2160P,1080P"
 
 
-class SubscriptionCreate(BaseModel):
+class SubscriptionCreate(TransferAccountRequest):
     title: str
     original_title: str = ""
     media_type: str = "tv"
@@ -116,6 +121,8 @@ class SubscriptionCreate(BaseModel):
 
 
 class SubscriptionUpdate(BaseModel):
+    account_id: Optional[str] = Field(None, min_length=1, max_length=100)
+    account_token: Optional[str] = Field(None, max_length=64)
     title: Optional[str] = None
     category: Optional[str] = None
     season: Optional[int] = Field(None, ge=1)
@@ -129,7 +136,7 @@ class SubscriptionUpdate(BaseModel):
     enabled: Optional[bool] = None
 
 
-class MkdirRequest(BaseModel):
+class MkdirRequest(TransferAccountRequest):
     path: str
 
 

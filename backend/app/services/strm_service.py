@@ -4,10 +4,30 @@ from app.quark302.library import ACCOUNT, message
 from app.services.smartstrm_service import trigger_smartstrm
 
 
-async def after_transfer(settings, path, category, folder, transfer, enabled=True):
+async def after_transfer(settings, path, category, folder, transfer, enabled=True,
+                         account_id=ACCOUNT, account_cookie=""):
     if not enabled:
         return {"ok": False, "skipped": True, "provider": "none", "message": "已跳过 STRM 同步"}
     lib = runtime.lib
+    if account_id != ACCOUNT:
+        # Additional accounts have their own output tasks. Never send their path
+        # to the primary account's TV binding, default queue or global webhook.
+        try:
+            from app.services.transfer_accounts import resolve_transfer_target
+            target = resolve_transfer_target(settings, account_id)
+            if target.cookie != account_cookie:
+                raise RuntimeError("账号凭据已变化，请手动核对同步任务")
+            if not lib or not lib.config["enabled"] or account_id not in lib.clients:
+                return {"provider": "quark302", "ok": False,
+                        "message": "转存成功；请启用该账号的播放服务并配置 STRM 同步任务"}
+            if lib.clients[account_id].account.get("cookie", "").strip() != account_cookie.strip():
+                raise RuntimeError("播放账号凭据已变化，请手动核对同步任务")
+            n = lib.storage_tasks.request_transfer(account_id, path, pending=bool(transfer.get("pending")))
+            return {"provider": "quark302", "ok": True, "queued": True,
+                    "message": f"已安排所选账号的 {n} 个 STRM 同步任务"}
+        except Exception as e:
+            return {"provider": "quark302", "ok": False,
+                    "message": "转存成功，所选账号 STRM 未入队：" + (str(e) if isinstance(e, (ValueError, RuntimeError)) else message(e))}
     if lib and lib.config["enabled"] and lib.config.get("transfer_tv_aid"):
         try:
             aid=lib.config["transfer_tv_aid"]

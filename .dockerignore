@@ -3,6 +3,7 @@
 !backend/app/
 !backend/app/**
 !backend/requirements.txt
+!LICENSE
 !frontend/
 !frontend/package*.json
 !frontend/*.js

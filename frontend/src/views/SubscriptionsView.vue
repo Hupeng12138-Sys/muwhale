@@ -2,9 +2,11 @@
 import { ref, onMounted, onUnmounted } from 'vue'
 import { Play, Trash2, FolderOpen, Clock, Power, RefreshCw, Link2, AlertTriangle } from 'lucide-vue-next'
 import { api } from '../api/client'
+import SubscriptionTargetEditor from '../components/SubscriptionTargetEditor.vue'
 
-const emit = defineEmits(['toast', 'changed'])
+const emit = defineEmits(['toast', 'changed', 'subscribe-more'])
 
+const targetEditId = ref(null)
 const subs = ref([])
 const conflictIds = ref(new Set())
 const conflictCheckFailed = ref(false)
@@ -199,6 +201,7 @@ onMounted(loadSubs)
                     <AlertTriangle class="w-3 h-3" /> 冲突待处理
                   </span>
                 </h3>
+                <p class="text-xs text-cyan-300 mt-1">保存网盘：{{ s.account_name || '主存储账号' }}</p>
                 <div class="mt-1 flex items-center gap-3 text-[11px] text-slate-400 flex-wrap">
                   <span class="flex items-center gap-1">
                     <Clock class="w-3 h-3" />
@@ -240,6 +243,11 @@ onMounted(loadSubs)
             </div>
 
             <div class="mt-2 space-y-1 text-xs text-slate-400">
+              <div class="flex flex-wrap gap-3 my-2 text-xs">
+                <button type="button" @click="targetEditId = targetEditId === s.id ? null : s.id" class="text-cyan-300">修改保存网盘</button>
+                <button type="button" @click="emit('subscribe-more', { ...s, account_id: '', poster: s.poster_url })" class="text-slate-300">在其他网盘追更</button>
+              </div>
+              <SubscriptionTargetEditor v-if="targetEditId === s.id" :key="s.id" :subscription="s" @saved="targetEditId = null; loadSubs()" @cancel="targetEditId = null" />
               <div class="flex items-center gap-1.5 truncate">
                 <FolderOpen class="w-3.5 h-3.5 text-slate-500 shrink-0" />
                 <span class="truncate">{{ s.save_dir }}</span>
