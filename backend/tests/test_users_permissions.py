@@ -58,13 +58,22 @@ class UsersAndPermissionsTests(unittest.TestCase):
 
     def test_permission_changes_apply_to_existing_tokens_immediately(self):
         user = self.create(); headers = self.login()
-        r = self.c.patch('/api/auth/users/' + user['id'], headers=self.owner, json={'permissions': ['logs']})
+        r = self.c.patch('/api/auth/users/' + user['id'], headers=self.owner,
+                         json={'username': user['username'], 'role': 'user', 'enabled': True, 'permissions': ['logs']})
         self.assertEqual(r.status_code, 200, r.text)
         self.assertEqual(self.c.get('/api/subscriptions/logs/all', headers=headers).status_code, 200)
         self.assertEqual(self.c.get('/api/subscriptions', headers=headers).status_code, 403)
         self.c.patch('/api/auth/users/' + user['id'], headers=self.owner, json={'permissions': []}).raise_for_status()
         self.assertEqual(self.c.get('/api/subscriptions/logs/all', headers=headers).status_code, 403)
         self.assertEqual(self.c.get('/api/auth/status', headers=headers).json()['permissions'], ['discover'])
+
+    def test_real_username_changes_invalidate_old_sessions(self):
+        user = self.create(); headers = self.login()
+        result = self.c.patch('/api/auth/users/' + user['id'], headers=self.owner, json={'username': 'renamed'})
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertFalse(self.c.get('/api/auth/status', headers=headers).json()['authenticated'])
+        headers = self.login(username='renamed')
+        self.assertTrue(self.c.get('/api/auth/status', headers=headers).json()['authenticated'])
 
     def test_settings_permission_does_not_grant_user_management_or_playback(self):
         self.create(permissions=['settings']); headers = self.login()

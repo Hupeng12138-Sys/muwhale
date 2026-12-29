@@ -88,7 +88,7 @@ async def update_user(user_id: str, req: UserUpdate, actor=Depends(require_admin
             if "password" in data:
                 data["password_hash"] = _hash_password(data.pop("password"))
                 data["token_secret"] = secrets.token_hex(32)
-            if data.get("enabled") is False or "username" in data:
+            if data.get("enabled") is False or ("username" in data and data["username"] != old["username"]):
                 data["token_secret"] = secrets.token_hex(32)
             if "enabled" in data:
                 data["enabled"] = int(data["enabled"])
