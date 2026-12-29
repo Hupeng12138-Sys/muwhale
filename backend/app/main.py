@@ -6,9 +6,10 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.database import init_db
-from app.routers import auth, discover, pansou, quark, quark302, settings, subscriptions
+from app.routers import auth, discover, pansou, quark, quark302, settings, subscriptions, users, logs
 from app.quark302.runtime import runtime
-from app.services.auth_service import get_auth_config, require_auth
+from app.services.auth_service import get_auth_config
+from app.services.permissions import require_access
 from app.services.scheduler_service import scheduler, sync_subscription_jobs
 
 
@@ -27,7 +28,7 @@ async def lifespan(app: FastAPI):
                 scheduler.shutdown(wait=False)
 
 
-app = FastAPI(title="幕鲸 MuWhale", version="2.3.0", lifespan=lifespan)
+app = FastAPI(title="幕鲸 MuWhale", version="2.4.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -38,12 +39,14 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
-app.include_router(discover.router)
-app.include_router(pansou.router, dependencies=[Depends(require_auth)])
-app.include_router(subscriptions.router, dependencies=[Depends(require_auth)])
-app.include_router(quark.router, dependencies=[Depends(require_auth)])
-app.include_router(quark302.router, dependencies=[Depends(require_auth)])
-app.include_router(settings.router, dependencies=[Depends(require_auth)])
+app.include_router(users.router)
+app.include_router(logs.router)
+app.include_router(discover.router, dependencies=[Depends(require_access)])
+app.include_router(pansou.router, dependencies=[Depends(require_access)])
+app.include_router(subscriptions.router, dependencies=[Depends(require_access)])
+app.include_router(quark.router, dependencies=[Depends(require_access)])
+app.include_router(quark302.router, dependencies=[Depends(require_access)])
+app.include_router(settings.router, dependencies=[Depends(require_access)])
 
 
 @app.get("/api/health")

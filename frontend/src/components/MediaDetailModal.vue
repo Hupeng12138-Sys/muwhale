@@ -1,4 +1,5 @@
 <script setup>
+import { can } from '../composables/usePermissions'
 import { ref, watch, onUnmounted } from 'vue'
 import { X, Download, BellPlus, Star, Calendar, Globe, Users, Loader2, ExternalLink } from 'lucide-vue-next'
 import { api } from '../api/client'
@@ -301,15 +302,16 @@ function formatVotes(n) {
 
       <!-- Sticky Action Footer (mobile & desktop friendly) -->
       <div class="shrink-0 p-4 border-t border-white/10 bg-panel/80 flex items-center gap-3">
+        <p v-if="!can('transfer') && !can('subscriptions')" class="text-xs text-slate-400">当前账号仅可浏览影视信息，转存或追剧请联系管理员开通权限。</p>
         <button
-          @click="$emit('download', mergedItem()); $emit('close')"
+          v-if="can('transfer')" @click="$emit('download', mergedItem()); $emit('close')"
           class="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:opacity-95 text-slate-950 font-semibold text-sm transition"
         >
           <Download class="w-4 h-4" />
           搜夸克下载
         </button>
         <button
-          v-if="subscribed && detail.media_type === 'movie'"
+          v-if="can('subscriptions') && subscribed && detail.media_type === 'movie'"
           type="button"
           @click="$emit('manage-sub', mergedItem()); $emit('close')"
           class="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-sm border border-white/10 transition"
@@ -318,7 +320,7 @@ function formatVotes(n) {
           管理已有订阅
         </button>
         <button
-          v-else
+          v-else-if="can('subscriptions')"
           type="button"
           @click="$emit('subscribe', mergedItem()); $emit('close')"
           class="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-sm border border-white/10 transition"

@@ -20,10 +20,8 @@ async function handleLogin() {
   try {
     const res = await api.login(username.value.trim(), password.value)
     setToken(res.token)
-    emit('logged-in', {
-      username: res.username,
-      isDefaultPassword: res.is_default_password,
-    })
+    password.value = ''
+    emit('logged-in', { ...res, isDefaultPassword: res.is_default_password })
   } catch (e) {
     errorMsg.value = e.message || '登录失败'
   } finally {

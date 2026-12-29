@@ -80,6 +80,7 @@ async function updatePassword() {
   try {
     const res = await api.changePassword(authForm.value)
     if (res.token) setToken(res.token)
+    window.dispatchEvent(new Event('qp-auth-updated'))
     authForm.value = { current_password: '', new_username: '', new_password: '' }
     emit('toast', { type: 'success', text: res.message || '账号密码已更新' })
   } catch (e) {

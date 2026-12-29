@@ -21,6 +21,7 @@ import {
   Folder,
 } from 'lucide-vue-next'
 import { api } from '../api/client'
+import { can } from '../composables/usePermissions'
 import StrmTaskManager from '../components/StrmTaskManager.vue'
 import PlaybackAccounts from '../components/PlaybackAccounts.vue'
 
@@ -57,6 +58,16 @@ const more = ref(false)
 
 // Activity log filter
 const eventFilter = ref('playback')
+const clearLogsBusy = ref(false)
+
+async function clearPlaybackLogs() {
+  if (clearLogsBusy.value || !can('clear_logs')) return
+  if (!window.confirm('清空当前筛选范围内的播放活动日志？仅删除记录，保留账号、播放缓存、任务和 STRM。此操作无法撤销。')) return
+  clearLogsBusy.value = true; seq++
+  try { const result = await api.clearPlaybackLogs(eventFilter.value); await refresh(); toast(result.message) }
+  catch (e) { toast(e.message, 'error') }
+  finally { clearLogsBusy.value = false }
+}
 
 const modeOptions = [
   { value: 'auto', title: '智能回落', desc: '优先 302 直连，取链失败时自动回落为本服务原画中转' },
@@ -697,7 +708,7 @@ onBeforeUnmount(() => {
               <h3><ScrollText />播放与代理活动日志</h3>
               <p class="hint mt-0.5">302 表示服务已发出跳转（不代表终端已完成解码播放）；中转量重启后清零。</p>
             </div>
-            <button type="button" class="btn" @click="run(() => refresh(true))"><RefreshCw />刷新</button>
+            <div class="flex gap-2"><button v-if="can('clear_logs')" type="button" class="btn" :disabled="clearLogsBusy" @click="clearPlaybackLogs"><Trash2 />{{ clearLogsBusy ? '清空中…' : '一键清空日志' }}</button><button type="button" class="btn" :disabled="clearLogsBusy" @click="run(() => refresh(true))"><RefreshCw />刷新</button></div>
           </div>
           <div class="flex flex-wrap gap-1.5">
             <button

@@ -1,4 +1,5 @@
 from typing import Optional
+from urllib.parse import urlsplit
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from app.services.auth_service import require_auth
@@ -86,13 +87,26 @@ async def enrich_media(
 
 
 @router.get("/image")
-async def proxy_image(url: str = Query(...)):
-    if not url.startswith("http"):
-        raise HTTPException(status_code=400, detail="Invalid URL")
+async def proxy_image(url: str = Query(..., max_length=4096)):
     try:
-        async with httpx.AsyncClient(timeout=15, follow_redirects=True, headers=DOUBAN_HEADERS) as client:
+        parsed = urlsplit(url)
+        host = (parsed.hostname or "").lower()
+        configured = urlsplit(get_settings().tmdb.image_base)
+        standard = parsed.scheme == "https" and (host == "image.tmdb.org" or host == "doubanio.com" or host.endswith(".doubanio.com")) and parsed.port in (None, 443)
+        mirror = (configured.hostname and parsed.scheme in ("http", "https") and
+                  (parsed.scheme, parsed.netloc) == (configured.scheme, configured.netloc) and
+                  parsed.path.startswith(configured.path.rstrip("/") + "/"))
+    except ValueError:
+        raise HTTPException(400, "无效的海报地址") from None
+    if parsed.username or parsed.password or not (standard or mirror):
+        raise HTTPException(400, "不支持的海报来源")
+    try:
+        async with httpx.AsyncClient(timeout=15, follow_redirects=False, headers=DOUBAN_HEADERS) as client:
             resp = await client.get(url)
+            resp.raise_for_status()
             content_type = resp.headers.get("content-type", "image/jpeg")
+            if not content_type.lower().startswith("image/") or len(resp.content) > 8 * 1024 * 1024:
+                raise ValueError("Invalid image")
             return Response(
                 content=resp.content,
                 media_type=content_type,

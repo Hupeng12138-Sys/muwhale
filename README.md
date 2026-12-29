@@ -1,5 +1,11 @@
 > 本仓库为 [Hupeng12138-Sys 的 MuWhale Fork](https://github.com/Hupeng12138-Sys/muwhale)，基于 [beichen123-hub/muwhale](https://github.com/beichen123-hub/muwhale)（原 CineFlow）。保留原作者署名和许可证。
 
+## 本 Fork 2.4.0：用户权限与一键清空日志
+
+管理员在「用户」栏目添加账号、分配栏目权限、停用用户或重置密码；新用户默认只能访问「发现」。导航和后端接口同时校验权限。播放活动日志与转存调度日志支持一键清空，并提供独立的清空权限。
+
+使用与保留数据升级详见 [2.4.0 用户与权限说明](docs/fork-v2.4.0.md)。本 Fork 镜像为 `ghcr.io/hupeng12138-sys/muwhale:latest`。
+
 ## 本 Fork 2.3.0：保存时选择网盘账号
 
 搜索转存、选集转存、自动选优和追剧均可选择目标夸克账号与目录。复用「播放 → 存储管理」中的多个 Cookie 账号；切换账号自动清空旧预览和文件勾选，账号失效不会改存到主账号。追剧支持修改保存目标，同一剧可在不同账号独立追更，STRM 只联动所选账号的任务。

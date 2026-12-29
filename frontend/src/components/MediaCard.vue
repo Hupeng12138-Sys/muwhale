@@ -1,4 +1,5 @@
 <script setup>
+import { can } from '../composables/usePermissions'
 import { Download, BellPlus, Star } from 'lucide-vue-next'
 
 defineProps({
@@ -72,7 +73,7 @@ defineEmits(['select', 'download', 'subscribe'])
       >
         <button
           type="button"
-          @click.stop="$emit('download', item)"
+          v-if="can('transfer')" @click.stop="$emit('download', item)"
           class="flex-1 flex items-center justify-center gap-1 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 hover:brightness-110 text-white font-semibold text-xs py-2 shadow-lg transition focus:outline-none focus:ring-2 focus:ring-cyan-300"
         >
           <Download class="w-3.5 h-3.5" />
@@ -80,7 +81,7 @@ defineEmits(['select', 'download', 'subscribe'])
         </button>
         <button
           type="button"
-          @click.stop="$emit('subscribe', item)"
+          v-if="can('subscriptions')" @click.stop="$emit('subscribe', item)"
           class="flex-1 flex items-center justify-center gap-1 rounded-xl bg-black/70 hover:bg-black/85 border border-white/15 text-white font-medium text-xs py-2 backdrop-blur-md transition focus:outline-none focus:ring-2 focus:ring-cyan-300"
         >
           <BellPlus class="w-3.5 h-3.5 text-cyan-300" />

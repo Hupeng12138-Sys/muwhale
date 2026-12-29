@@ -28,6 +28,7 @@ async function request(url, options = {}) {
     setToken('')
     window.dispatchEvent(new Event('qp-unauthorized'))
   }
+  if (res.status === 403) window.dispatchEvent(new Event('qp-forbidden'))
   if (!res.ok) {
     throw new Error(data?.detail || data?.message || `请求失败 (${res.status})`)
   }
@@ -36,6 +37,13 @@ async function request(url, options = {}) {
 
 export const api = {
   // Auth
+  logout: () => request('/api/auth/logout', { method: 'POST' }),
+  listUsers: () => request('/api/auth/users'),
+  createUser: data => request('/api/auth/users', { method: 'POST', body: JSON.stringify(data) }),
+  updateUser: (id, data) => request('/api/auth/users/' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteUser: id => request('/api/auth/users/' + encodeURIComponent(id), { method: 'DELETE', body: JSON.stringify({ confirmed: true }) }),
+  clearScheduleLogs: () => request('/api/subscriptions/logs/clear', { method: 'POST', body: JSON.stringify({ confirmed: true }) }),
+  clearPlaybackLogs: scope => request('/api/quark302/logs/clear', { method: 'POST', body: JSON.stringify({ confirmed: true, scope }) }),
   authStatus: () => request('/api/auth/status'),
   login: (username, password) =>
     request('/api/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) }),

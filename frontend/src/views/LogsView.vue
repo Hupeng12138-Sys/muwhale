@@ -1,19 +1,38 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onUnmounted } from 'vue'
 import { RefreshCw, CheckCircle2, XCircle, MinusCircle } from 'lucide-vue-next'
 import { api } from '../api/client'
+import { can } from '../composables/usePermissions'
+
+const emit = defineEmits(['toast'])
 
 const logs = ref([])
 const loading = ref(false)
+const clearing = ref(false)
+let epoch = 0
 
 async function loadLogs() {
+  const request = ++epoch
   loading.value = true
   try {
     const res = await api.listLogs(100)
-    logs.value = res.items || []
+    if (request === epoch) logs.value = res.items || []
+  } catch (e) {
+    if (request === epoch) emit('toast', { type: 'error', text: e.message })
   } finally {
-    loading.value = false
+    if (request === epoch) loading.value = false
   }
+}
+
+async function clearLogs() {
+  if (clearing.value || !can('clear_logs')) return
+  if (!window.confirm('清空全部转存与调度日志？仅删除记录，保留账号、追剧、同步任务、网盘文件和 STRM。此操作无法撤销。')) return
+  clearing.value = true; epoch++
+  try {
+    const result = await api.clearScheduleLogs()
+    logs.value = []; emit('toast', { type: 'success', text: result.message }); await loadLogs()
+  } catch (e) { emit('toast', { type: 'error', text: e.message }) }
+  finally { clearing.value = false }
 }
 
 const actionLabels = {
@@ -24,22 +43,28 @@ const actionLabels = {
 }
 
 onMounted(loadLogs)
+onUnmounted(() => { epoch++ })
 </script>
 
 <template>
   <div class="space-y-4">
-    <div class="flex items-center justify-between">
+    <div class="flex items-center justify-between gap-3 flex-wrap">
       <div>
         <h2 class="text-lg font-semibold text-white">转存与调度日志</h2>
         <p class="text-xs text-slate-400 mt-0.5">转存、追更与 STRM 任务提交记录。实际写入结果见「播放」。</p>
       </div>
+      <div class="flex gap-2">
+      <button v-if="can('clear_logs')" type="button" :disabled="clearing" @click="clearLogs" class="px-3 py-1.5 rounded-lg border border-rose-400/30 text-xs text-rose-300 disabled:opacity-50">{{ clearing ? '清空中…' : '一键清空日志' }}</button>
       <button
+        type="button"
+        :disabled="clearing"
         @click="loadLogs"
         class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface hover:bg-panel border border-white/10 text-xs text-slate-200"
       >
         <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': loading }" />
         刷新
       </button>
+      </div>
     </div>
 
     <div class="rounded-2xl bg-surface border border-white/10 overflow-hidden">

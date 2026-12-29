@@ -1,4 +1,5 @@
 <script setup>
+import { can } from '../composables/usePermissions'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { Search, Flame, Loader2, RefreshCw, Download, BellPlus, Play, Star, ChevronLeft, ChevronRight, ArrowUpDown, Calendar, ChevronDown } from 'lucide-vue-next'
 import { api } from '../api/client'
@@ -446,6 +447,7 @@ onUnmounted(() => {
               详情
             </button>
             <button
+              v-if="can('transfer')"
               @click="$emit('download', currentHero)"
               class="flex items-center gap-1.5 px-4 sm:px-5 py-2 sm:py-2.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 text-white font-medium text-xs sm:text-sm backdrop-blur-md transition"
             >
@@ -453,6 +455,7 @@ onUnmounted(() => {
               下载
             </button>
             <button
+              v-if="can('subscriptions')"
               @click="$emit('subscribe', currentHero)"
               title="订阅追更"
               class="flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 text-emerald-300 backdrop-blur-md transition"
@@ -504,7 +507,7 @@ onUnmounted(() => {
         “<strong class="text-white">{{ submittedQuery }}</strong>” 的匹配结果（共 {{ items.length }} 条）
       </span>
       <div class="flex items-center gap-3 shrink-0">
-        <button @click="directPanSouDownload" class="text-cyan-400 hover:text-cyan-300 font-medium">
+        <button v-if="can('transfer')" @click="directPanSouDownload" class="text-cyan-400 hover:text-cyan-300 font-medium">
           直接用 PanSou 搜夸克 →
         </button>
         <button @click="searchQuery = ''; loadBoard(activeBoard)" class="text-slate-400 hover:text-white">
@@ -521,7 +524,7 @@ onUnmounted(() => {
       <Flame class="w-8 h-8 text-amber-400 mx-auto" />
       <p class="text-sm text-slate-200">TMDB 榜单需要先填写免费的 TMDB API Key</p>
       <button
-        @click="$emit('go-settings')"
+        v-if="can('settings')" @click="$emit('go-settings')"
         class="px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-semibold text-xs"
       >
         前往后台设置
