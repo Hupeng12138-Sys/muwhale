@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { Save, Cloud, Search, Tv, Bell, Film, CheckCircle2, Loader2, ShieldCheck } from 'lucide-vue-next'
-import { api, setToken } from '../api/client'
+import { Save, Cloud, Search, Tv, Bell, Film, CheckCircle2, Loader2 } from 'lucide-vue-next'
+import { api } from '../api/client'
+import SettingsSection from '../components/SettingsSection.vue'
 import StrmEmbySettings from '../components/StrmEmbySettings.vue'
 
 const emit = defineEmits(['toast', 'playback'])
@@ -60,35 +61,10 @@ const saving = ref(false)
 const testing = ref('')
 const quarkStatus = ref(null)
 const integrationRefreshKey = ref(0)
-const authForm = ref({
-  current_password: '',
-  new_username: '',
-  new_password: '',
-})
-const changingPwd = ref(false)
 
 const defaultDirs = computed(() =>
   [...new Set([settings.value.quark.tv_dir, settings.value.quark.movie_dir, settings.value.quark.anime_dir, settings.value.quark.variety_dir].filter(Boolean))]
 )
-
-async function updatePassword() {
-  if (!authForm.value.current_password) {
-    emit('toast', { type: 'error', text: '请先输入当前密码' })
-    return
-  }
-  changingPwd.value = true
-  try {
-    const res = await api.changePassword(authForm.value)
-    if (res.token) setToken(res.token)
-    window.dispatchEvent(new Event('qp-auth-updated'))
-    authForm.value = { current_password: '', new_username: '', new_password: '' }
-    emit('toast', { type: 'success', text: res.message || '账号密码已更新' })
-  } catch (e) {
-    emit('toast', { type: 'error', text: e.message })
-  } finally {
-    changingPwd.value = false
-  }
-}
 
 async function load() {
   try {
@@ -181,12 +157,9 @@ onMounted(load)
     </div>
 
     <!-- 1. Storage Account -->
-    <section class="rounded-2xl bg-surface border border-white/10 p-5 space-y-4">
-      <div class="flex items-center justify-between gap-2 flex-wrap">
-        <div class="flex items-center gap-2">
-          <Cloud class="w-5 h-5 text-cyan-400" />
-          <h3 class="text-sm font-semibold text-white">1. 默认主存储账号</h3>
-        </div>
+    <SettingsSection title="1. 默认主存储账号" :icon="Cloud" icon-class="text-cyan-400">
+      <div class="flex items-center justify-end gap-2 flex-wrap">
+        
         <button
           @click="testQuark"
           :disabled="testing === 'quark'"
@@ -250,7 +223,7 @@ onMounted(load)
           class="flex-1 rounded-lg bg-canvas border border-white/10 px-3 py-1.5 text-xs text-slate-300"
         />
       </div>
-    </section>
+    </SettingsSection>
 
     <!-- 2. STRM Auto-Generation & Emby Refresh -->
     <div class="space-y-4">
@@ -262,11 +235,7 @@ onMounted(load)
       />
 
       <!-- Optional External SmartStrm Fallback -->
-      <details class="rounded-2xl bg-surface border border-white/10 p-4">
-        <summary class="text-xs font-medium text-slate-300 cursor-pointer flex items-center gap-2">
-          <Tv class="w-4 h-4 text-emerald-400" />
-          可选备用：SmartStrm 外部 Webhook（仅在未启用内置 Quark302 时生效）
-        </summary>
+      <SettingsSection title="可选备用：SmartStrm 外部 Webhook（仅在未启用内置 Quark302 时生效）" :icon="Tv" icon-class="text-emerald-400">
         <div class="space-y-3 mt-4">
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <label class="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
@@ -319,16 +288,13 @@ onMounted(load)
           </div>
           <p class="text-[11px] text-slate-400">修改此处后请点击页面右上角「保存基础设置」生效。</p>
         </div>
-      </details>
+      </SettingsSection>
     </div>
 
     <!-- 3. PanSou Settings -->
-    <section class="rounded-2xl bg-surface border border-white/10 p-5 space-y-4">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <Search class="w-5 h-5 text-cyan-400" />
-          <h3 class="text-sm font-semibold text-white">3. PanSou 搜索服务</h3>
-        </div>
+    <SettingsSection title="3. PanSou 搜索服务" :icon="Search" icon-class="text-cyan-400">
+      <div class="flex items-center justify-end">
+        
         <button
           @click="testPansou"
           :disabled="testing === 'pansou'"
@@ -356,15 +322,12 @@ onMounted(load)
           />
         </div>
       </div>
-    </section>
+    </SettingsSection>
 
     <!-- 4. Notifications -->
-    <section class="rounded-2xl bg-surface border border-white/10 p-5 space-y-4">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <Bell class="w-5 h-5 text-amber-400" />
-          <h3 class="text-sm font-semibold text-white">4. 消息通知推送</h3>
-        </div>
+    <SettingsSection title="4. 消息通知推送" :icon="Bell" icon-class="text-amber-400">
+      <div class="flex items-center justify-end">
+        
         <div class="flex items-center gap-3">
           <label class="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
             <input type="checkbox" v-model="settings.notify.enabled" class="rounded bg-canvas border-slate-600 text-amber-500" />
@@ -441,14 +404,11 @@ onMounted(load)
           class="w-full rounded-lg bg-surface border border-white/10 px-3 py-1.5 text-xs text-white"
         />
       </div>
-    </section>
+    </SettingsSection>
 
     <!-- 5. TMDB & Ratings Settings -->
-    <section class="rounded-2xl bg-surface border border-white/10 p-5 space-y-4">
-      <div class="flex items-center gap-2">
-        <Film class="w-5 h-5 text-violet-400" />
-        <h3 class="text-sm font-semibold text-white">5. TMDB & 国外评分（IMDb / 烂番茄）</h3>
-      </div>
+    <SettingsSection title="5. TMDB &amp; 国外评分（IMDb / 烂番茄）" :icon="Film" icon-class="text-violet-400">
+      
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div>
           <label class="block text-xs text-slate-400 mb-1">TMDB API Key（可选）</label>
@@ -463,37 +423,7 @@ onMounted(load)
           <input v-model="settings.tmdb.proxy" placeholder="如 http://192.168.1.10:7890" class="w-full rounded-lg bg-canvas border border-white/10 px-3 py-2 text-sm text-white" />
         </div>
       </div>
-    </section>
+    </SettingsSection>
 
-    <!-- 6. Login Security -->
-    <section class="rounded-2xl bg-surface border border-white/10 p-5 space-y-4">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <ShieldCheck class="w-5 h-5 text-emerald-400" />
-          <h3 class="text-sm font-semibold text-white">6. 登录账号密码设置</h3>
-        </div>
-        <button
-          @click="updatePassword"
-          :disabled="changingPwd"
-          class="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs transition disabled:opacity-50"
-        >
-          {{ changingPwd ? '更新中...' : '修改账号密码' }}
-        </button>
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div>
-          <label class="block text-xs text-slate-400 mb-1">当前密码（必填）</label>
-          <input v-model="authForm.current_password" type="password" placeholder="输入当前密码" class="w-full rounded-lg bg-canvas border border-white/10 px-3 py-2 text-sm text-white" />
-        </div>
-        <div>
-          <label class="block text-xs text-slate-400 mb-1">新用户名（留空不变）</label>
-          <input v-model="authForm.new_username" placeholder="留空则保持当前用户名" class="w-full rounded-lg bg-canvas border border-white/10 px-3 py-2 text-sm text-white" />
-        </div>
-        <div>
-          <label class="block text-xs text-slate-400 mb-1">新密码（至少 4 位）</label>
-          <input v-model="authForm.new_password" type="password" placeholder="输入新密码" class="w-full rounded-lg bg-canvas border border-white/10 px-3 py-2 text-sm text-white" />
-        </div>
-      </div>
-    </section>
   </div>
 </template>

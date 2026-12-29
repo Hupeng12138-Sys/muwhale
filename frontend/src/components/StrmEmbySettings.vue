@@ -1,5 +1,6 @@
 <script setup>
 import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
+import SettingsSection from './SettingsSection.vue'
 import { FolderSync, RefreshCw, Save, ArrowRight, PlugZap, Link2 } from 'lucide-vue-next'
 import { api } from '../api/client'
 
@@ -113,14 +114,10 @@ onBeforeUnmount(() => clearInterval(timer))
 </script>
 
 <template>
-  <section class="rounded-2xl bg-surface border border-white/10 p-5 space-y-4">
-    <div class="flex items-center justify-between gap-2 flex-wrap">
-      <div class="flex items-center gap-2">
-        <FolderSync class="w-5 h-5 text-cyan-400" />
-        <h3 class="text-sm font-semibold text-white">2. STRM 自动生成与 Emby 刷新联动</h3>
-        <span class="text-[11px] text-slate-400">（独立保存）</span>
-      </div>
-      <div class="flex items-center gap-2">
+  <SettingsSection title="2. STRM 自动生成与 Emby 刷新联动" :icon="FolderSync" icon-class="text-cyan-400" hint="（独立保存）">
+    <div class="flex items-center justify-end gap-2 flex-wrap">
+      
+      <div class="flex items-center gap-2 flex-wrap">
         <button type="button" class="action" @click="emit('playback')">
           前往「播放 → 任务管理（{{ taskCount }}）」→
         </button>
@@ -284,7 +281,7 @@ onBeforeUnmount(() => clearInterval(timer))
         </div>
       </details>
     </template>
-  </section>
+  </SettingsSection>
 </template>
 
 <style scoped>
