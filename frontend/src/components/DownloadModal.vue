@@ -414,8 +414,8 @@ function formatSize(bytes) {
       class="w-full sm:max-w-3xl h-[90vh] sm:h-auto sm:max-h-[88vh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-surface border-t sm:border border-white/10 shadow-2xl overflow-hidden focus:outline-none"
     >
       <!-- Header -->
-      <div class="flex items-center justify-between px-5 py-4 border-b border-white/10">
-        <div>
+      <div class="shrink-0 flex items-center justify-between gap-3 px-5 py-4 border-b border-white/10">
+        <div class="min-w-0 break-words">
           <h2 class="text-base font-semibold text-white">夸克资源检索 · {{ item?.title }}</h2>
           <p class="text-xs text-slate-400 mt-0.5">由 PanSou 聚合检索，转存后按播放设置同步 STRM</p>
         </div>
@@ -424,24 +424,26 @@ function formatSize(bytes) {
           type="button"
           aria-label="关闭下载弹窗"
           @click="closeDialog"
-          class="p-1.5 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white focus:outline-none focus:ring-2 focus:ring-cyan-400"
+          class="shrink-0 p-1.5 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white focus:outline-none focus:ring-2 focus:ring-cyan-400"
         >
           <X class="w-5 h-5" />
         </button>
       </div>
 
+      <!-- One scroll area keeps configuration from shrinking under long result lists. -->
+      <div role="region" aria-label="资源搜索与保存" class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
       <!-- Search + Target Directory Bar -->
-      <div class="p-4 space-y-3 max-h-[52vh] overflow-y-auto bg-panel/60 border-b border-white/5">
+      <div class="p-4 space-y-3 bg-panel/60 border-b border-white/5">
         <TransferAccountPicker v-model="accountId" :accounts="accounts" :loading="accountsLoading" :error="accountsError" :disabled="writeBusy" @reload="loadAccounts()" />
         <div class="flex flex-wrap gap-2">
-          <div class="flex-1 min-w-[200px] flex items-center gap-2 bg-canvas border border-white/10 rounded-lg px-3 py-2">
+          <div class="flex-1 min-w-[180px] flex items-center gap-2 bg-canvas border border-white/10 rounded-lg px-3 py-2">
             <Search class="w-4 h-4 text-slate-400" />
             <input
               v-model="keyword"
               @keyup.enter="doSearch(false)"
               type="text"
               placeholder="搜索关键词..."
-              class="w-full bg-transparent text-sm text-white focus:outline-none"
+              class="min-w-0 w-full bg-transparent text-sm text-white focus:outline-none"
             />
           </div>
           <button
@@ -496,7 +498,7 @@ function formatSize(bytes) {
               title="季数（≥1整数）"
             />
           </div>
-          <div class="sm:col-span-9 flex items-center gap-2 bg-canvas border border-white/10 rounded-lg px-3 py-1.5">
+          <div class="min-w-0 sm:col-span-9 flex items-center gap-2 bg-canvas border border-white/10 rounded-lg px-3 py-1.5">
             <FolderOpen class="w-4 h-4 text-cyan-400 shrink-0" />
             <input
               v-model="saveDir"
@@ -504,7 +506,7 @@ function formatSize(bytes) {
               @input="handleDirInput"
               type="text"
               placeholder="夸克保存目录，如 /影视/电视剧/剧名/Season 1"
-              class="w-full bg-transparent text-xs text-slate-200 focus:outline-none"
+              class="min-w-0 w-full bg-transparent text-xs text-slate-200 focus:outline-none"
             />
           </div>
         </div>
@@ -526,7 +528,7 @@ function formatSize(bytes) {
       </div>
 
       <!-- Results List -->
-      <div class="flex-1 overflow-y-auto p-4 space-y-2.5">
+      <div class="p-4 space-y-2.5">
         <div v-if="loading" class="py-12 text-center text-sm text-slate-400">
           正在通过 PanSou 搜索夸克网盘资源...
         </div>
@@ -680,6 +682,7 @@ function formatSize(bytes) {
           </div>
           </div>
         </template>
+      </div>
       </div>
     </div>
   </div>
