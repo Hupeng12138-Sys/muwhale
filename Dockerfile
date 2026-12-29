@@ -1,5 +1,6 @@
-# Stage 1: Build Vue frontend
-FROM node:22-alpine AS frontend-builder
+# Static frontend assets are architecture-independent. Build natively to avoid
+# running Node/npm under QEMU when producing the ARM64 runtime image.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS frontend-builder
 WORKDIR /build/frontend
 COPY frontend/package*.json ./
 RUN npm ci

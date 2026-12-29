@@ -16,3 +16,5 @@ docker compose up -d --no-deps --no-build muwhale
 ```
 
 如果 Compose 固定了旧版本标签，先将镜像标签改为 `2.4.2`。
+
+Docker 前端构建阶段固定使用构建机原生架构，再将生成的静态网页复制到各目标架构的运行镜像，避免 ARM64 Node 在 QEMU 模拟环境中发生非法指令崩溃。Python 运行阶段仍分别构建 amd64 / arm64 镜像。
