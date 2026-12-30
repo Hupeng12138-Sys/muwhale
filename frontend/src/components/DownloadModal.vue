@@ -26,9 +26,8 @@ useModalFocus({
 const { accounts, accountId, targetAccount, accountSignature, accountsLoading, accountsError, loadAccounts, clearAccounts } = useTransferAccounts()
 const writeBusy = computed(() => autoSaving.value || !!savingUrl.value)
 function closeDialog() { if (!writeBusy.value) emit('close') }
-function confirmTarget(action) {
-  if (!targetAccount.value?.available || writeBusy.value) return false
-  return window.confirm(action + '到「' + targetAccount.value.name + '」的目录：\n' + saveDir.value.trim() + '\n请确认账号与目录。')
+function canStartTransfer() {
+  return !!targetAccount.value?.available && !writeBusy.value
 }
 const keyword = ref('')
 const saveDir = ref('')
@@ -272,7 +271,7 @@ async function handleAutoBest() {
     emit('toast', { type: 'info', text: '正在更新推荐目录，请稍候再转存' })
     return
   }
-  if (!confirmTarget('自动选优转存')) return
+  if (!canStartTransfer()) return
   autoSaving.value = true
   try {
     const isMov = category.value === 'movie'
@@ -350,7 +349,7 @@ async function handleManualSave(resItem, useSelected = false) {
     emit('toast', { type: 'info', text: '正在更新推荐目录，请稍候再转存' })
     return
   }
-  if (!confirmTarget('转存所选内容')) return
+  if (!canStartTransfer()) return
   savingUrl.value = resItem.url
   try {
     const isMov = category.value === 'movie'

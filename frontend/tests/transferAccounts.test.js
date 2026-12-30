@@ -64,6 +64,7 @@ describe('selecting a transfer target', () => {
   })
 
   it('sends selected account and revision for manual and best-source saves', async () => {
+    window.confirm.mockReturnValue(false)
     const w = await open(DownloadModal)
     await w.get('[aria-label="目标夸克账号"]').setValue('ck_second'); await settle()
     expect(w.text()).toContain('本次保存：剧集账号')
@@ -73,7 +74,14 @@ describe('selecting a transfer target', () => {
     await w2.get('[aria-label="目标夸克账号"]').setValue('ck_second'); await settle()
     await button(w2, '自动选最优').trigger('click'); await settle()
     expect(api.autoBestSave).toHaveBeenCalledWith(expect.objectContaining({ account_id: 'ck_second' }))
-    expect(window.confirm.mock.calls.at(-1)[0]).toContain('剧集账号')
+    const selected = await open(DownloadModal)
+    await selected.get('[aria-label="目标夸克账号"]').setValue('ck_second'); await settle()
+    await button(selected, '预览').trigger('click'); await settle()
+    await button(selected, '仅转存选中项').trigger('click'); await settle()
+    expect(api.saveManual).toHaveBeenLastCalledWith(expect.objectContaining({ account_id: 'ck_second', account_token: 'secondary-revision', fid_list: ['f-primary'], fid_token_list: ['primary-file-token'], pdir_fid: '0' }))
+    expect(api.saveManual).toHaveBeenCalledTimes(2)
+    expect(api.autoBestSave).toHaveBeenCalledTimes(1)
+    expect(window.confirm).not.toHaveBeenCalled()
   })
 
   it('clears preview/file selection on account changes and discards stale responses', async () => {
@@ -99,14 +107,15 @@ describe('selecting a transfer target', () => {
     expect(w.vm.previewData).toBe(null); expect(w.vm.selectedFids).toEqual([])
   })
 
-  it('blocks all saves when no account is available and honors cancelled confirmation', async () => {
+  it('blocks all saves when no account is available', async () => {
     api.transferAccounts.mockResolvedValueOnce({ items: accounts.map(a => ({ ...a, available: false })) })
     const w = await open(DownloadModal)
     expect(button(w, '整包转存').element.disabled).toBe(true)
     expect(button(w, '自动选最优').element.disabled).toBe(true)
-    const w2 = await open(DownloadModal); window.confirm.mockReturnValue(false)
-    await button(w2, '整包转存').trigger('click'); await settle()
+    await button(w, '整包转存').trigger('click'); await settle()
+    await button(w, '自动选最优').trigger('click'); await settle()
     expect(api.saveManual).not.toHaveBeenCalled()
+    expect(api.autoBestSave).not.toHaveBeenCalled()
   })
 
   it('retains the chosen account across a failed refresh instead of reverting to primary', async () => {

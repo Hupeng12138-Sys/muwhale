@@ -1,7 +1,7 @@
 services:
   muwhale:
     build: .
-    image: ghcr.io/beichen123-hub/muwhale:latest
+    image: ghcr.io/hupeng12138-sys/muwhale:latest
     container_name: muwhale
     restart: unless-stopped
     ports:

@@ -1,3 +1,9 @@
+## 本 Fork 2.5.1：资源转存直接执行
+
+点击「整包转存」「仅转存选中项」「自动选最优」后直接执行，不再弹出浏览器二次确认。所选网盘和保存目录继续显示，目标账号校验、选中文件校验与防重复点击仍生效。
+
+本 Fork 镜像为 `ghcr.io/hupeng12138-sys/muwhale:2.5.1`（也可使用 `latest`）；下文 2.5.0 记录中的 `ghcr.io/beichen123-hub/muwhale` 是上游镜像。本仓库自动发布到自身 GHCR 地址，Compose 已指向本 Fork。更新时沿用原数据与 STRM 挂载目录。
+
 ## 2.5.0：合并社区 Fork 贡献与权限收紧
 
 合并 [Hupeng12138-Sys](https://github.com/Hupeng12138-Sys/muwhale) 的 2.4.0–2.4.9 全部改动（多账号转存、用户权限、设置页重组、STRM 索引对账、订阅起始集数等），感谢贡献。**本版起强制登录**，私人 NAS 部署请先设置管理员账号。合并时收紧 quark302 管理接口权限、镜像名改回 `ghcr.io/beichen123-hub/muwhale`、订阅接口不再返回 account_token。详见 [2.5.0 更新说明](docs/release-v2.5.0.md)。
@@ -219,7 +225,7 @@ docker compose up -d --build
 - **飞牛影视试验代理入口**：`http://<设备IP>:8100`
 
 > 如需与 Emby 联动，请确保 `STRM_HOST_DIR` 对应的宿主机目录也挂载到了 Emby 容器（例如 Emby 挂载 `/media/MuWhale-STRM`，老用户继续保留原目录即可），并在幕鲸 **「设置 → 2. STRM 自动生成与 Emby 刷新联动」** 中填写 Emby 容器内路径。  
-> 仓库已配置 GitHub Actions 自动构建 `amd64 / arm64` 镜像到 GHCR，也可将 `image:` 设为 `ghcr.io/beichen123-hub/muwhale:latest` 直接拉取运行。
+> 仓库已配置 GitHub Actions 自动构建 `amd64 / arm64` 镜像到 GHCR，也可将 `image:` 设为 `ghcr.io/hupeng12138-sys/muwhale:latest` 直接拉取运行。
 
 ### 方式一（推荐）：飞牛 NAS（fnOS）免编译部署与升级
 
@@ -228,7 +234,7 @@ docker compose up -d --build
 ```yaml
 services:
   muwhale:
-    image: ghcr.io/beichen123-hub/muwhale:latest
+    image: ghcr.io/hupeng12138-sys/muwhale:latest
     container_name: muwhale
     restart: unless-stopped
     ports:
