@@ -191,6 +191,19 @@ describe('user management', () => {
 })
 
 describe('log deletion controls', () => {
+  it('renders before playback status arrives and displays cleanup state after loading', async () => {
+    applyIdentity(owner)
+    let finish
+    api.playbackStatus.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const w = render(PlaybackView, { global: { stubs: { StrmTaskManager: true, PlaybackAccounts: true } } })
+    await flushPromises()
+    expect(w.text()).not.toContain('本次运行累计清理')
+    finish({ config: {}, ports: { emby: 8096 }, events: [], count: 0, stats: {}, clients: [],
+      index_cleanup: { running: false, reason: '', total_removed: 3 } })
+    await flushPromises()
+    expect(w.text()).toContain('本次运行累计清理 3 条')
+  })
+
   it('requires a separate clear permission and explicit confirmation for scheduling logs', async () => {
     applyIdentity({ ...customer, permissions: ['discover', 'logs'] })
     const w = render(LogsView); await flushPromises()

@@ -153,6 +153,16 @@ class IndexCleanupTests(unittest.IsolatedAsyncioTestCase):
                 await self.lib.index_cleanup.reconcile()
         self.assertEqual(len(self.rows()), 1)
 
+    async def test_missing_backup_source_is_not_recreated_as_empty_database(self):
+        self.write().unlink()
+        other = self.root / 'unavailable-data'
+        other.mkdir()
+        self.lib.path = other / 'settings.json'
+        with self.assertRaises(sqlite3.OperationalError):
+            await self.lib.index_cleanup.reconcile()
+        self.assertFalse((other / 'index.db').exists())
+        self.assertEqual(len(self.rows()), 1)
+
     async def test_background_timer_runs_even_without_playback_listeners(self):
         from app.quark302.runtime import Runtime
         self.write().unlink()

@@ -431,7 +431,7 @@ onBeforeUnmount(() => {
           <!-- Indexed Files Table -->
           <div v-show="browseMode === 'indexed'" class="space-y-3">
             <p class="hint">本地删除 STRM 后，空闲时约每 30 秒自动清理对应索引。若同步任务仍包含该视频，下次同步会重新生成 STRM。</p>
-            <p v-if="state.index_cleanup" class="hint">{{ state.index_cleanup.reason || `自动索引检查${state.index_cleanup.running ? '进行中' : '已开启'} · 本次运行累计清理 ${state.index_cleanup.total_removed} 条` }}</p>
+            <p v-if="state?.index_cleanup" class="hint">{{ state.index_cleanup.reason || `自动索引检查${state.index_cleanup.running ? '进行中' : '已开启'} · 本次运行累计清理 ${state.index_cleanup.total_removed} 条` }}</p>
             <div class="overflow-x-auto">
               <table class="w-full text-xs text-left min-w-[540px]">
                 <thead class="text-slate-400 border-b border-white/10">

@@ -74,7 +74,7 @@ class IndexCleanup:
         try:
             # A separate reader can snapshot committed rows even during a sync's
             # uncommitted writes; backing up the writer itself would block.
-            with closing(sqlite3.connect(source)) as reader, closing(sqlite3.connect(target)) as dest:
+            with closing(sqlite3.connect(source.resolve().as_uri() + '?mode=ro', uri=True)) as reader, closing(sqlite3.connect(target)) as dest:
                 reader.backup(dest)
                 if dest.execute('PRAGMA quick_check').fetchone()[0] != 'ok':
                     raise RuntimeError('索引清理前备份校验失败')
