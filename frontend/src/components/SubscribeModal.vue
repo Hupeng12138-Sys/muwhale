@@ -258,7 +258,6 @@ async function submit() {
     emit('toast', { type: 'info', text: dirError.value || '正在更新推荐目录，请稍候或手动填写保存目录' })
     return
   }
-  if (!window.confirm('关注后将自动保存到「' + targetAccount.value.name + '」：\n' + form.value.save_dir + (isMovie.value ? '' : '\n从第 ' + form.value.start_episode + ' 集起保存（包含该集）') + '\n确认目标账号与目录？')) return
   submitting.value = true
   try {
     await api.createSubscription({

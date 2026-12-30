@@ -39,10 +39,12 @@ afterEach(() => { wrappers.forEach(w => w.unmount()); wrappers = []; document.bo
 
 describe('selecting a transfer target', () => {
   it('includes the requested starting episode in a new subscription', async () => {
+    window.confirm.mockReturnValue(false)
     const w = await open(SubscribeModal)
     await w.get('[aria-label="新订阅起始集数"]').setValue(10)
     await button(w, '确认订阅').trigger('click'); await settle()
     expect(api.createSubscription).toHaveBeenCalledWith(expect.objectContaining({ start_episode: 10 }))
+    expect(window.confirm).not.toHaveBeenCalled()
   })
 
   it('edits an existing subscription start without resetting its account or history', async () => {
@@ -135,7 +137,7 @@ describe('selecting a transfer target', () => {
     await w.get('[aria-label="目标夸克账号"]').setValue('ck_second'); await settle()
     await button(w, '确认订阅').trigger('click'); await settle()
     expect(api.createSubscription).toHaveBeenCalledWith(expect.objectContaining({ account_id: 'ck_second', account_token: 'secondary-revision' }))
-    expect(window.confirm.mock.calls.at(-1)[0]).toContain('剧集账号')
+    expect(window.confirm).not.toHaveBeenCalled()
   })
 
   it('browses only the selected account and clears folder state when switching', async () => {
