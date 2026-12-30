@@ -1,5 +1,9 @@
 > 本仓库为 [Hupeng12138-Sys 的 MuWhale Fork](https://github.com/Hupeng12138-Sys/muwhale)，基于 [beichen123-hub/muwhale](https://github.com/beichen123-hub/muwhale)（原 CineFlow）。保留原作者署名和许可证。
 
+## 本 Fork 2.4.6：删除本地 STRM 后自动清理索引
+
+启动后及空闲时约每 30 秒检查本地 STRM，自动移除已删除文件对应的残留索引；生成前也会即时检查相关记录，解决旧 STRM 已删除但旧 fid / 旧路径仍阻碍重新同步的问题。清理前备份索引库，输出根目录不可访问或运行期间挂载变化时暂停清理。详见 [2.4.6 说明](docs/fork-v2.4.6.md)。
+
 ## 本 Fork 2.4.5：SmartStrm 备用配置并入第 2 项
 
 SmartStrm 外部 Webhook 备用配置移入「2. STRM 自动生成与 Emby 刷新联动」，作为默认收起的子项，不再单独列在设置列表中。保留测试、配置和原有保存方式。详见 [2.4.5 说明](docs/fork-v2.4.5.md)。

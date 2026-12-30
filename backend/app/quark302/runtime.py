@@ -82,6 +82,15 @@ class Runtime:
                 self.lib.event("error", "同步队列", message(e))
             await asyncio.sleep(1)
 
+    async def maintain_index(self):
+        while True:
+            try:
+                if not self.changing:
+                    await self.lib.index_cleanup.reconcile()
+            except Exception as exc:
+                self.lib.event('error', 'STRM 索引清理', message(exc))
+            await asyncio.sleep(self.lib.index_cleanup.interval)
+
     @asynccontextmanager
     async def lifespan(self):
         self.host = os.getenv("Q302_BIND", "127.0.0.1")
@@ -95,11 +104,13 @@ class Runtime:
             except (Problem, OSError) as exc:
                 self.error = message(exc)
             worker = asyncio.create_task(self.worker())
+            maintenance = asyncio.create_task(self.maintain_index())
             try:
                 yield
             finally:
                 worker.cancel()
-                await asyncio.gather(worker, return_exceptions=True)
+                maintenance.cancel()
+                await asyncio.gather(worker, maintenance, return_exceptions=True)
                 await asyncio.gather(*(r.cleanup() for r in self.runners.values()))
                 self.runners.clear()
                 self.lib.db.close()

@@ -16,6 +16,7 @@ from .tv import TV_ACCOUNT, TV_PREFIX, TVBridge, TVDrive
 from .storage_tasks import StorageTasks
 from .cookie_stores import CookieStores
 from .emby_sync import EmbySync
+from .index_cleanup import IndexCleanup
 
 ID = re.compile(r"[A-Za-z0-9_-]{1,100}")
 MEDIA = {".mp4", ".mkv", ".mov", ".avi", ".flv", ".ts", ".m2ts", ".webm", ".m4v", ".wmv", ".rmvb", ".mpg"}
@@ -103,6 +104,7 @@ class Library:
         if self.path.exists():
             self.config.update(json.loads(self.path.read_text("utf8")))
         self.refresh(cookie)
+        self.index_cleanup = IndexCleanup(self)
 
     def refresh(self, cookie):
         self.configured_cookie = cookie.strip()
@@ -303,6 +305,15 @@ class Library:
             raise Problem("输出目录含不安全的路径")
         current = self.db.execute("SELECT aid, fid FROM files WHERE path=?", (rel,)).fetchone()
         indexed = self.db.execute("SELECT path FROM files WHERE aid=? AND fid=?", (aid, fid)).fetchone()
+        stale = []
+        if current and current != (aid, fid):
+            stale.append((*current, rel))
+        if indexed and indexed[0] != rel:
+            stale.append((aid, fid, indexed[0]))
+        if stale:
+            self.index_cleanup.prune_rows(stale)
+            current = self.db.execute("SELECT aid, fid FROM files WHERE path=?", (rel,)).fetchone()
+            indexed = self.db.execute("SELECT path FROM files WHERE aid=? AND fid=?", (aid, fid)).fetchone()
         if indexed and indexed[0] != rel:
             raise Problem("同一视频已在其他 STRM 目录索引，请保留原任务路径或选择未同步的视频目录")
         if (path.exists() and not current) or (current and current != (aid, fid)):

@@ -79,6 +79,7 @@ async def status(response: Response):
                 emby_scan=lib.emby_sync.snapshot(),
                 directories=list(dict.fromkeys(dirs)), smartstrm=settings.smartstrm.enabled,
                 stats=lib.stats, events=list(lib.events)[:40], job=lib.job,
+                index_cleanup=lib.index_cleanup.snapshot(),
                 count=lib.db.execute("SELECT count(*) FROM files").fetchone()[0],
                 pending=lib.db.execute("SELECT count(*) FROM pending").fetchone()[0])
 

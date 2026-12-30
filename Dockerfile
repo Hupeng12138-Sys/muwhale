@@ -10,7 +10,7 @@ RUN npm run build
 # Stage 2: Python FastAPI runtime
 FROM python:3.11-slim
 WORKDIR /app
-LABEL org.opencontainers.image.version="2.4.5" \
+LABEL org.opencontainers.image.version="2.4.6" \
       org.opencontainers.image.source="https://github.com/Hupeng12138-Sys/muwhale"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
