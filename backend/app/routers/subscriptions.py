@@ -149,13 +149,13 @@ async def create_subscription(req: SubscriptionCreate, background_tasks: Backgro
 
 @router.patch("/{sub_id}")
 async def update_subscription(sub_id: int, req: SubscriptionUpdate):
-    existing = get_subscription(sub_id)
+    existing = get_subscription(sub_id, include_account_token=True)  # internal compare only; responses strip it
     if not existing:
         raise HTTPException(status_code=404, detail="订阅不存在")
 
     data = req.model_dump(exclude_none=True)
     if not data:
-        return {"ok": True, "item": existing}
+        return {"ok": True, "item": {k: v for k, v in existing.items() if k != "account_token"}}
 
     new_account = data.get("account_id", existing.get("account_id", "cineflow"))
     changing_target = bool({"account_id", "account_token", "save_dir", "season"}.intersection(data))

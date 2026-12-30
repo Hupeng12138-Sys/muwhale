@@ -142,6 +142,17 @@ class SubscriptionStartTests(unittest.TestCase):
         self.assertEqual(current['saved_files'], [])
         self.assertTrue(list(DB_PATH.parent.glob(DB_PATH.name + '.bak.302-*')))
 
+    def test_subscription_responses_do_not_expose_account_token(self):
+        sub = self.create()
+        self.assertNotIn('account_token', sub)
+        listed = self.read(sub)
+        self.assertNotIn('account_token', listed)
+        self.assertEqual(listed['account_id'], sub['account_id'])
+        self.assertIn('account_name', listed)
+        r = self.c.patch(f"/api/subscriptions/{sub['id']}", headers=self.auth, json={'enabled': False})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertNotIn('account_token', r.json()['item'])
+
 
 class EpisodeParsingTests(unittest.TestCase):
     def test_plain_episode_names_and_explicit_four_digit_episodes(self):

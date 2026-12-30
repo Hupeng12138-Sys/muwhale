@@ -22,8 +22,11 @@ def subscription_is_running(sub_id):
     return sub_id in _running_subscriptions
 
 
-def _public_subscription(row):
+def _public_subscription(row, include_account_token=False):
     d = dict(row)
+    if not include_account_token:
+        # HMAC revision fingerprint: internal credential-change check only, never expose via API.
+        d.pop("account_token", None)
     d["saved_episodes"] = parse_json_list(d.get("saved_episodes"))
     d['saved_files'] = parse_json_list(d.get('saved_files'))
     d["enabled"] = bool(d.get("enabled"))
@@ -34,12 +37,12 @@ def _public_subscription(row):
     return d
 
 
-def get_subscription(sub_id: int) -> Optional[Dict[str, Any]]:
+def get_subscription(sub_id: int, include_account_token: bool = False) -> Optional[Dict[str, Any]]:
     with get_conn() as conn:
         row = conn.execute("SELECT * FROM subscriptions WHERE id = ?", (sub_id,)).fetchone()
         if not row:
             return None
-        return _public_subscription(row)
+        return _public_subscription(row, include_account_token=include_account_token)
 
 
 def list_subscriptions() -> List[Dict[str, Any]]:
@@ -113,7 +116,7 @@ async def run_subscription_check(sub_id: int) -> Dict[str, Any]:
 
 
 async def _run_subscription_check(sub_id: int) -> Dict[str, Any]:
-    sub = get_subscription(sub_id)
+    sub = get_subscription(sub_id, include_account_token=True)
     if not sub:
         return {"ok": False, "message": "订阅不存在"}
 
