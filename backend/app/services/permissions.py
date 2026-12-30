@@ -33,6 +33,33 @@ def require_admin(request: Request):
     return user
 
 
+# Quark302 endpoints a playback-only user may call: read-only status/listing/
+# playlist lookups plus probe (link resolution). Everything else under
+# /api/quark302 mutates accounts, config, tasks or sync state and needs the
+# settings permission (which already covers global config and credentials);
+# admins pass via allows(). Log clearing stays playback + clear_logs, the
+# latter enforced separately in routers/logs.py.
+_QUARK302_READONLY_GET = {
+    "/api/quark302/status", "/api/quark302/tv/status", "/api/quark302/tv/folders",
+    "/api/quark302/storages", "/api/quark302/tasks", "/api/quark302/files",
+}
+
+
+def _quark302_permission(method, path):
+    if path == "/api/quark302/logs/clear":
+        return "playback"
+    if method == "GET" and (
+        path in _QUARK302_READONLY_GET
+        or path.startswith("/api/quark302/playlist/")
+        or (path.startswith("/api/quark302/storages/")
+            and path.rsplit("/", 1)[-1] in ("status", "folders"))
+    ):
+        return "playback"
+    if method == "POST" and path.startswith("/api/quark302/probe/"):
+        return "playback"
+    return "settings"
+
+
 def require_access(request: Request):
     from .auth_service import require_principal
     user = require_principal(request)
@@ -45,11 +72,17 @@ def require_access(request: Request):
         permission = "discover"
     elif path.startswith("/api/pansou"):
         permission = "transfer"
-    elif path.startswith("/api/quark302/integration-config") or path.startswith("/api/settings"):
-        permission = "settings"
     elif path.startswith("/api/quark302"):
-        permission = "playback"
+        permission = _quark302_permission(request.method, path)
+    elif path.startswith("/api/settings"):
+        permission = "settings"
     elif path.startswith("/api/quark"):
+        # Directory browsing serves both transfer and subscription target
+        # picking, but creating directories on the drive is a transfer action.
+        if path == "/api/quark/mkdir":
+            if not allows(user, "transfer"):
+                raise HTTPException(403, f"没有{PERMISSIONS['transfer']}权限，请联系管理员")
+            return user
         if not (allows(user, "transfer") or allows(user, "subscriptions")):
             raise HTTPException(403, "没有网盘目标访问权限，请联系管理员")
         return user

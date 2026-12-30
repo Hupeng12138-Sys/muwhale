@@ -81,6 +81,62 @@ class UsersAndPermissionsTests(unittest.TestCase):
         self.assertEqual(self.c.get('/api/auth/users', headers=headers).status_code, 403)
         self.assertEqual(self.c.get('/api/quark302/status', headers=headers).status_code, 403)
 
+    def test_playback_permission_is_read_only_for_quark302_management(self):
+        self.create(permissions=['playback']); headers = self.login()
+        for path in ['/api/quark302/status', '/api/quark302/files', '/api/quark302/tasks',
+                     '/api/quark302/storages']:
+            self.assertEqual(self.c.get(path, headers=headers).status_code, 200, path)
+        # tv/status may 502 without a configured TV account; it must not 403.
+        self.assertNotEqual(self.c.get('/api/quark302/tv/status', headers=headers).status_code, 403)
+        # Probe only resolves a link; unknown file must not be a permission error.
+        self.assertNotEqual(self.c.post('/api/quark302/probe/nope', headers=headers, json={}).status_code, 403)
+        task = {'name': 't', 'aid': 'x', 'remote': '/r', 'target': '/t'}
+        for method, path, body in [
+            ('PUT', '/api/quark302/config', {'enabled': False}),
+            ('PUT', '/api/quark302/playback-config', {'enabled': False}),
+            ('PUT', '/api/quark302/integration-config', {}),
+            ('POST', '/api/quark302/sync', {'path': '/x'}),
+            ('POST', '/api/quark302/tv/start', {}),
+            ('POST', '/api/quark302/tv/confirm', {}),
+            ('POST', '/api/quark302/tv/reset', {}),
+            ('POST', '/api/quark302/tv/sync', {'path': '/x'}),
+            ('POST', '/api/quark302/cookie-storages', {'name': 'evil', 'cookie': 'x'}),
+            ('PUT', '/api/quark302/cookie-storages/x', {'name': 'evil'}),
+            ('DELETE', '/api/quark302/cookie-storages/x', None),
+            ('POST', '/api/quark302/cookie-storages/x/test', {}),
+            ('POST', '/api/quark302/storages', {'name': 'evil'}),
+            ('PUT', '/api/quark302/storages/x', {'name': 'evil'}),
+            ('POST', '/api/quark302/storages/x/auth/start', {}),
+            ('POST', '/api/quark302/tasks', task),
+            ('PUT', '/api/quark302/tasks/x', task),
+            ('POST', '/api/quark302/tasks/run-all', {}),
+            ('POST', '/api/quark302/tasks/x/run', {}),
+            ('DELETE', '/api/quark302/tasks/x', None),
+            ('POST', '/api/quark302/check/emby', {}),
+            ('POST', '/api/quark302/emby/scan/check', {}),
+            ('POST', '/api/quark302/emby/scan/refresh', {}),
+            ('POST', '/api/quark302/clear', {}),
+        ]:
+            r = self.c.request(method, path, headers=headers, json=body)
+            self.assertEqual(r.status_code, 403, (method, path, r.text))
+
+    def test_settings_or_admin_can_write_quark302_and_log_clear_stays_separate(self):
+        user = self.create(permissions=['playback', 'settings']); headers = self.login()
+        self.assertEqual(self.c.post('/api/quark302/clear', headers=headers, json={}).status_code, 200)
+        self.assertEqual(self.c.post('/api/quark302/tasks/run-all', headers=headers, json={}).status_code, 200)
+        self.assertEqual(self.c.post('/api/quark302/clear', headers=self.owner, json={}).status_code, 200)
+        # Playback + clear_logs keeps the pre-existing log-clearing path.
+        self.c.patch('/api/auth/users/' + user['id'], headers=self.owner,
+                     json={'permissions': ['playback', 'clear_logs']}).raise_for_status()
+        r = self.c.post('/api/quark302/logs/clear', headers=headers, json={'confirmed': True})
+        self.assertEqual(r.status_code, 200, r.text)
+
+    def test_quark_mkdir_requires_transfer_not_just_subscriptions(self):
+        self.create(permissions=['subscriptions']); headers = self.login()
+        self.assertEqual(self.c.get('/api/quark/accounts', headers=headers).status_code, 200)
+        r = self.c.post('/api/quark/mkdir', headers=headers, json={'path': '/evil'})
+        self.assertEqual(r.status_code, 403, r.text)
+
     def test_disabled_deleted_and_password_reset_users_lose_old_sessions(self):
         user = self.create(); headers = self.login()
         path = '/api/auth/users/' + user['id']
