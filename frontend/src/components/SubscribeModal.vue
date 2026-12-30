@@ -314,33 +314,30 @@ async function submit() {
       </div>
 
       <div class="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
-        <div class="grid grid-cols-3 gap-3">
-          <div class="col-span-2">
+        <div class="grid grid-cols-2 gap-x-3 gap-y-4">
+          <div class="min-w-0">
             <label class="block text-xs text-slate-400 mb-1">影视名称</label>
             <input
               v-model="form.title"
               @blur="refreshDir(false)"
-              class="w-full rounded-lg bg-canvas border border-white/10 px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
+              class="h-11 w-full rounded-lg bg-canvas border border-white/10 px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
             />
           </div>
-          <div>
+          <div class="min-w-0">
             <label class="block text-xs text-slate-400 mb-1">年份</label>
             <input
               v-model="form.year"
               @blur="refreshDir(false)"
               placeholder="如 2026"
-              class="w-full rounded-lg bg-canvas border border-white/10 px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
+              class="h-11 w-full rounded-lg bg-canvas border border-white/10 px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
             />
           </div>
-        </div>
-
-        <div class="grid gap-3" :class="isMovie ? 'grid-cols-1' : 'grid-cols-3'">
-          <div>
+          <div class="min-w-0" :class="{ 'col-span-2': isMovie }">
             <label class="block text-xs text-slate-400 mb-1">分类目录</label>
             <select
               v-model="form.category"
               @change="refreshDir(false)"
-              class="w-full rounded-lg bg-canvas border border-white/10 px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
+              class="h-11 w-full rounded-lg bg-canvas border border-white/10 px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
             >
               <option value="tv">电视剧</option>
               <option value="movie">电影</option>
@@ -348,7 +345,7 @@ async function submit() {
               <option value="variety">综艺</option>
             </select>
           </div>
-          <div v-if="!isMovie">
+          <div v-if="!isMovie" class="min-w-0">
             <label class="block text-xs text-slate-400 mb-1">订阅季数</label>
             <input
               v-model.number="form.season"
@@ -357,27 +354,27 @@ async function submit() {
               type="number"
               min="1"
               step="1"
-              class="w-full rounded-lg bg-canvas border px-3 py-2 text-sm text-white focus:outline-none"
+              class="h-11 w-full rounded-lg bg-canvas border px-3 py-2 text-sm text-white focus:outline-none"
               :class="isSeasonValid ? 'border-white/10 focus:border-cyan-500' : 'border-rose-500/70 focus:border-rose-400'"
             />
             <p v-if="!isSeasonValid" class="mt-1 text-[11px] text-rose-400">请输入 ≥ 1 的整数</p>
           </div>
-          <div v-if="!isMovie">
-            <label class="block text-xs text-slate-400 mb-1">从第几集开始保存（包含该集）</label>
-            <input v-model.number="form.start_episode" aria-label="新订阅起始集数" type="number" min="1" max="9999" step="1" class="w-full rounded-lg bg-canvas border border-white/10 px-3 py-2 text-sm text-white" />
-            <p class="mt-1 text-[11px] text-slate-400">已有 1–9 集可填 10；无法识别集数的文件在起始值大于 1 时会跳过。</p>
+          <div v-if="!isMovie" class="min-w-0">
+            <label class="block text-xs text-slate-400 mb-1">起始集数</label>
+            <input v-model.number="form.start_episode" aria-label="新订阅起始集数" type="number" min="1" max="9999" step="1" class="h-11 w-full rounded-lg bg-canvas border border-white/10 px-3 py-2 text-sm text-white" />
             <p v-if="!isEpisodeValid" class="mt-1 text-[11px] text-rose-400">请输入 1–9999 的整数</p>
           </div>
-          <div v-if="!isMovie">
-            <label class="block text-xs text-slate-400 mb-1">总集数(选填)</label>
+          <div v-if="!isMovie" class="min-w-0">
+            <label class="block text-xs text-slate-400 mb-1">总集数（选填）</label>
             <input
               v-model.number="form.total_episodes"
               type="number"
               min="0"
-              class="w-full rounded-lg bg-canvas border border-white/10 px-3 py-2 text-sm text-white"
+              class="h-11 w-full rounded-lg bg-canvas border border-white/10 px-3 py-2 text-sm text-white"
             />
           </div>
         </div>
+        <p v-if="!isMovie" class="text-[11px] leading-relaxed text-slate-400">从起始集数开始保存（包含该集），已有 1–9 集可填 10。起始集数大于 1 时，跳过无法识别集数的文件。</p>
 
         <TransferAccountPicker v-model="accountId" :accounts="accounts" :loading="accountsLoading" :error="accountsError" :disabled="submitting" @reload="loadAccounts()" />
         <div>
