@@ -75,6 +75,12 @@ class SubscriptionStartTests(unittest.TestCase):
         self.assertEqual(self.saves()[-1]['fid_list'], ['1'])
         self.assertEqual(self.read(sub)['saved_episodes'], [10])
 
+    def test_numbered_history_does_not_fall_back_to_unnumbered_compilations(self):
+        sub = self.create()
+        self.assertTrue(self.run_sub(sub, ['01.mkv'])['updated'])
+        self.assertFalse(self.run_sub(sub, ['complete-series.mp4'])['updated'])
+        self.assertEqual(len(self.saves()), 1)
+
     def test_strm_failure_after_transfer_keeps_progress_and_does_not_retransfer(self):
         sub = self.create(10)
         result = self.run_sub(sub, ['10.mkv'], dispatch=AsyncMock(side_effect=RuntimeError('synthetic dispatch error')))

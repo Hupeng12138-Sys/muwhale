@@ -95,7 +95,7 @@ async def _pick_files_from_share(
                     selected_videos.add(ep)
                     new_eps.append(ep)
         else:
-            if media_type == 'movie' or start_episode == 1:
+            if media_type == 'movie' or (start_episode == 1 and not saved_set):
                 selected.append(item)
                 selected_names.add(key)
 
