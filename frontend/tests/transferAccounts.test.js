@@ -5,6 +5,7 @@ import DownloadModal from '../src/components/DownloadModal.vue'
 import SubscribeModal from '../src/components/SubscribeModal.vue'
 import TransferFolderPicker from '../src/components/TransferFolderPicker.vue'
 import SubscriptionTargetEditor from '../src/components/SubscriptionTargetEditor.vue'
+import SubscriptionEpisodeEditor from '../src/components/SubscriptionEpisodeEditor.vue'
 import { api } from '../src/api/client'
 
 vi.mock('../src/api/client', () => ({ api: {
@@ -37,6 +38,29 @@ beforeEach(() => {
 afterEach(() => { wrappers.forEach(w => w.unmount()); wrappers = []; document.body.innerHTML = '' })
 
 describe('selecting a transfer target', () => {
+  it('includes the requested starting episode in a new subscription', async () => {
+    const w = await open(SubscribeModal)
+    await w.get('[aria-label="新订阅起始集数"]').setValue(10)
+    await button(w, '确认订阅').trigger('click'); await settle()
+    expect(api.createSubscription).toHaveBeenCalledWith(expect.objectContaining({ start_episode: 10 }))
+  })
+
+  it('edits an existing subscription start without resetting its account or history', async () => {
+    const w = mount(SubscriptionEpisodeEditor, { props: { subscription: { id: 7, start_episode: 10, saved_episodes: [1, 2] } } }); wrappers.push(w)
+    const input = w.get('[aria-label="追剧起始集数"]')
+    expect(input.element.value).toBe('10')
+    await input.setValue(0)
+    expect(button(w, '保存起始集数').element.disabled).toBe(true)
+    await input.setValue(12)
+    api.updateSubscription.mockRejectedValueOnce(new Error('订阅正在检查或转存'))
+    await w.get('form').trigger('submit'); await settle()
+    expect(w.get('[role="alert"]').text()).toContain('正在检查')
+    expect(w.emitted('saved')).toBeUndefined()
+    await w.get('form').trigger('submit'); await settle()
+    expect(api.updateSubscription).toHaveBeenLastCalledWith(7, { start_episode: 12 })
+    expect(w.emitted('saved')).toHaveLength(1)
+  })
+
   it('sends selected account and revision for manual and best-source saves', async () => {
     const w = await open(DownloadModal)
     await w.get('[aria-label="目标夸克账号"]').setValue('ck_second'); await settle()

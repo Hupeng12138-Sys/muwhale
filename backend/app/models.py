@@ -109,6 +109,7 @@ class SubscriptionCreate(TransferAccountRequest):
     tmdb_id: Optional[int] = None
     season: int = Field(1, ge=1)
     total_episodes: int = 0
+    start_episode: int = Field(1, ge=1, le=9999)
     quality_prefer: str = "4K,2160P,1080P"
     save_dir: str = ""
     bound_share_url: str = ""
@@ -127,6 +128,7 @@ class SubscriptionUpdate(BaseModel):
     category: Optional[str] = None
     season: Optional[int] = Field(None, ge=1)
     total_episodes: Optional[int] = None
+    start_episode: Optional[int] = Field(None, ge=1, le=9999)
     quality_prefer: Optional[str] = None
     save_dir: Optional[str] = None
     bound_share_url: Optional[str] = None

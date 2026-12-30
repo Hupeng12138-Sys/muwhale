@@ -7,7 +7,7 @@ from apscheduler.triggers.cron import CronTrigger
 from app.database import add_log, get_conn, now_str, parse_json_list
 from app.services.notify_service import send_notification
 from app.services.pansou_service import ranked_shares, search_quark_resources
-from app.services.quark_service import QuarkClient, extract_episode_number, parse_share_id
+from app.services.quark_service import QuarkClient, extract_episode_number, parse_share_id, VIDEO_EXTS, SUB_EXTS
 from app.services.settings_service import get_settings
 from app.services.strm_service import after_transfer, legacy_result
 from app.services.transfer_accounts import list_transfer_accounts, resolve_transfer_target, validate_target
@@ -25,6 +25,7 @@ def subscription_is_running(sub_id):
 def _public_subscription(row):
     d = dict(row)
     d["saved_episodes"] = parse_json_list(d.get("saved_episodes"))
+    d['saved_files'] = parse_json_list(d.get('saved_files'))
     d["enabled"] = bool(d.get("enabled"))
     d["auto_rename"] = bool(d.get("auto_rename"))
     accounts = {v["account_id"]: v for v in list_transfer_accounts(get_settings())}
@@ -47,6 +48,10 @@ def list_subscriptions() -> List[Dict[str, Any]]:
         return [_public_subscription(row) for row in rows]
 
 
+def _saved_file_key(item):
+    return ('dir:' if item.get('dir') else 'file:') + str(item.get('file_name', '')).strip().casefold()
+
+
 async def _pick_files_from_share(
     quark: QuarkClient,
     share_url: str,
@@ -54,6 +59,8 @@ async def _pick_files_from_share(
     saved_eps: List[int],
     media_type: str,
     quark_settings,
+    start_episode=1,
+    saved_files=None,
 ) -> Tuple[str, str, str, List[Dict[str, Any]], List[int]]:
     pwd_id = parse_share_id(share_url)
     stoken, _ = await quark.get_stoken(pwd_id, passcode)
@@ -62,21 +69,35 @@ async def _pick_files_from_share(
     saved_set = set(saved_eps)
     selected: List[Dict[str, Any]] = []
     new_eps: List[int] = []
+    known_files = set(saved_files or [])
+    selected_names, selected_videos = set(), set()
 
     for item in candidates:
+        key = _saved_file_key(item)
+        if key in known_files or key in selected_names:
+            continue
         if item.get("dir"):
             # If it's a movie or nothing saved yet and only folders exist, allow saving folder
             if not saved_set and media_type == "movie":
                 selected.append(item)
+                selected_names.add(key)
             continue
-        ep = extract_episode_number(item.get("file_name", ""))
+        name = item.get('file_name', '').lower()
+        video = any(name.endswith(ext) for ext in VIDEO_EXTS)
+        if not video and not any(name.endswith(ext) for ext in SUB_EXTS):
+            continue
+        ep = extract_episode_number(item.get("file_name", "")) if media_type != 'movie' else None
         if ep is not None:
-            if ep not in saved_set:
+            if ep >= start_episode and ep not in saved_set and (not video or ep not in selected_videos):
                 selected.append(item)
-                new_eps.append(ep)
+                selected_names.add(key)
+                if video:
+                    selected_videos.add(ep)
+                    new_eps.append(ep)
         else:
-            if not saved_set:
+            if media_type == 'movie' or start_episode == 1:
                 selected.append(item)
+                selected_names.add(key)
 
     return pwd_id, stoken, pdir_fid, selected, sorted(set(new_eps))
 
@@ -99,6 +120,8 @@ async def _run_subscription_check(sub_id: int) -> Dict[str, Any]:
     settings = get_settings()
     title = sub["title"]
     saved_eps: List[int] = [int(x) for x in sub.get("saved_episodes", []) if str(x).isdigit()]
+    saved_files = sub.get('saved_files', [])
+    start_episode = sub.get('start_episode', 1)
 
     try:
         target = resolve_transfer_target(settings, sub.get("account_id", "cineflow"), sub.get("account_token", ""))
@@ -126,6 +149,7 @@ async def _run_subscription_check(sub_id: int) -> Dict[str, Any]:
                 saved_eps,
                 sub["media_type"],
                 settings.quark,
+                start_episode, saved_files,
             )
             if to_save:
                 chosen_share_url = sub["bound_share_url"]
@@ -146,7 +170,7 @@ async def _run_subscription_check(sub_id: int) -> Dict[str, Any]:
             async def load(res):
                 return await _pick_files_from_share(
                     quark, res["url"], res.get("password", ""), saved_eps,
-                    sub["media_type"], settings.quark,
+                    sub["media_type"], settings.quark, start_episode, saved_files,
                 )
 
             preference = search_kw + " " + (sub.get("quality_prefer") or "")
@@ -163,7 +187,8 @@ async def _run_subscription_check(sub_id: int) -> Dict[str, Any]:
             return {"ok": False, "message": msg}
 
     if not to_save:
-        msg = "暂无新剧集更新"
+        msg = (f'暂无第 {start_episode} 集及之后的新剧集（无法识别集数的文件会跳过）'
+               if sub['media_type'] != 'movie' and start_episode > 1 else '暂无新剧集更新')
         _update_sub_status(sub_id, msg)
         add_log(title=title, action="subscribe_check", status="skipped", message=msg, subscription_id=sub_id, account_id=sub.get("account_id", "cineflow"))
         return {"ok": True, "updated": False, "message": msg}
@@ -183,11 +208,22 @@ async def _run_subscription_check(sub_id: int) -> Dict[str, Any]:
             fid_token_list=token_list,
             pdir_fid=pdir_fid,
         )
+        if not save_res.get('ok'):
+            raise RuntimeError(save_res.get('message') or '转存未成功')
 
         merged_eps = sorted(set(saved_eps + new_eps))
+        merged_files = sorted(set(saved_files) | {_saved_file_key(item) for item in to_save})
         ep_desc = ", ".join(f"E{e:02d}" for e in new_eps) if new_eps else f"{len(to_save)}个文件"
 
-        strm_res = await after_transfer(settings, normalized_dir, sub["category"], target_fid, save_res, account_id=target.account_id, account_cookie=target.cookie)
+        # Persist transfer progress before any downstream STRM/webhook work.
+        with get_conn() as conn:
+            conn.execute('UPDATE subscriptions SET saved_episodes=?,saved_files=?,updated_at=? WHERE id=?',
+                         (json.dumps(merged_eps), json.dumps(merged_files), now_str(), sub_id))
+        try:
+            strm_res = await after_transfer(settings, normalized_dir, sub["category"], target_fid, save_res, account_id=target.account_id, account_cookie=target.cookie)
+        except Exception:
+            logger.exception('STRM dispatch failed after successful subscription transfer %s', sub_id)
+            strm_res = {'ok': False, 'provider': 'none', 'message': '转存已记录，STRM 联动失败，请在播放页重新同步'}
 
         summary = f"{target.name} → {normalized_dir} · 转存成功 ({ep_desc}) · {strm_res['message']}"
         with get_conn() as conn:

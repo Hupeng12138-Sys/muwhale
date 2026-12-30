@@ -13,7 +13,7 @@ onUnmounted(clearAccounts)
 watch(accountSignature, (next, old) => { if (old && next !== old) path.value = '' })
 async function save() {
   if (!targetAccount.value?.available || !path.value.trim() || saving.value) return
-  if (!window.confirm('将此追剧改为保存到「' + targetAccount.value.name + '」：\n' + path.value + '\n会重置已存集数记录并按新目标补齐。云端文件和已有 STRM 保留。')) return
+  if (!window.confirm('将此追剧改为保存到「' + targetAccount.value.name + '」：\n' + path.value + '\n会重置已存记录，从已设置的起始集数向新目标补齐。云端文件和已有 STRM 保留。')) return
   saving.value = true; error.value = ''
   try {
     await api.updateSubscription(props.subscription.id, { account_id: accountId.value, account_token: targetAccount.value.account_token, save_dir: path.value.trim() })

@@ -31,7 +31,8 @@ def init_db():
         columns = {row[1] for row in conn.execute("PRAGMA table_info(transfer_logs)")}
         old_sub_columns = {row[1] for row in conn.execute("PRAGMA table_info(subscriptions)")}
         needs_accounts = bool(old_sub_columns and "account_id" not in old_sub_columns)
-        if (columns and "quark302_queued" not in columns) or needs_accounts:
+        needs_progress = bool(old_sub_columns and not {'start_episode', 'saved_files'}.issubset(old_sub_columns))
+        if (columns and "quark302_queued" not in columns) or needs_accounts or needs_progress:
             backup = DB_PATH.with_name(f"{DB_PATH.name}.bak.302-{datetime.now():%Y%m%d-%H%M%S-%f}")
             os.close(os.open(backup, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
             dest = sqlite3.connect(backup)
@@ -75,6 +76,8 @@ def init_db():
                 season INTEGER DEFAULT 1,
                 total_episodes INTEGER DEFAULT 0,
                 saved_episodes TEXT DEFAULT '[]',
+                start_episode INTEGER NOT NULL DEFAULT 1,
+                saved_files TEXT NOT NULL DEFAULT '[]',
                 quality_prefer TEXT DEFAULT '4K,2160P,1080P',
                 save_dir TEXT NOT NULL,
                 bound_share_url TEXT DEFAULT '',
@@ -114,6 +117,9 @@ def init_db():
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN account_id TEXT NOT NULL DEFAULT 'cineflow'")
         if "account_token" not in {row[1] for row in conn.execute("PRAGMA table_info(subscriptions)")}:
             conn.execute("ALTER TABLE subscriptions ADD COLUMN account_token TEXT NOT NULL DEFAULT ''")
+        for name, definition in [('start_episode', 'INTEGER NOT NULL DEFAULT 1'), ('saved_files', "TEXT NOT NULL DEFAULT '[]'")]:
+            if name not in {row[1] for row in conn.execute('PRAGMA table_info(subscriptions)')}:
+                conn.execute(f'ALTER TABLE subscriptions ADD COLUMN {name} {definition}')
         for name in ("uq_sub_tmdb", "uq_sub_douban", "uq_sub_savedir"):
             fields = [row[2] for row in conn.execute(f"PRAGMA index_info({name})")]
             if fields and "account_id" not in fields:

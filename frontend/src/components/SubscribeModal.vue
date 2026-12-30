@@ -26,6 +26,7 @@ const form = ref({
   year: '',
   season: 1,
   total_episodes: 0,
+  start_episode: 1,
   quality_prefer: '4K,2160P,1080P',
   save_dir: '',
   bound_share_url: '',
@@ -36,6 +37,7 @@ const form = ref({
 })
 
 const isMovie = computed(() => form.value.media_type === 'movie' || form.value.category === 'movie')
+const isEpisodeValid = computed(() => isMovie.value || (Number.isInteger(form.value.start_episode) && form.value.start_episode >= 1 && form.value.start_episode <= 9999))
 const isSeasonValid = computed(() => {
   if (isMovie.value) return true
   const s = form.value.season
@@ -110,6 +112,7 @@ watch(
       year: currentItem.year || '',
       season: 1,
       total_episodes: 0,
+      start_episode: currentItem.start_episode || 1,
       quality_prefer: '4K,2160P,1080P',
       save_dir: '',
       bound_share_url: '',
@@ -243,6 +246,10 @@ async function restoreSuggestedDir() {
 
 async function submit() {
   if (!form.value.title.trim() || submitting.value) return
+  if (!isEpisodeValid.value) {
+    emit('toast', { type: 'error', text: '起始集数须为 1–9999 的整数' })
+    return
+  }
   if (!isSeasonValid.value) {
     emit('toast', { type: 'error', text: '季数必须为大于等于 1 的整数' })
     return
@@ -251,7 +258,7 @@ async function submit() {
     emit('toast', { type: 'info', text: dirError.value || '正在更新推荐目录，请稍候或手动填写保存目录' })
     return
   }
-  if (!window.confirm('关注后将自动保存到「' + targetAccount.value.name + '」：\n' + form.value.save_dir + '\n确认目标账号与目录？')) return
+  if (!window.confirm('关注后将自动保存到「' + targetAccount.value.name + '」：\n' + form.value.save_dir + (isMovie.value ? '' : '\n从第 ' + form.value.start_episode + ' 集起保存（包含该集）') + '\n确认目标账号与目录？')) return
   submitting.value = true
   try {
     await api.createSubscription({
@@ -261,6 +268,7 @@ async function submit() {
       media_type: isMovie.value ? 'movie' : form.value.media_type,
       season: isMovie.value ? 1 : form.value.season,
       total_episodes: isMovie.value ? 0 : form.value.total_episodes,
+      start_episode: isMovie.value ? 1 : form.value.start_episode,
       poster_url: props.item?.poster || '',
       douban_id: props.item?.douban_id || '',
       tmdb_id: props.item?.tmdb_id ?? null,
@@ -354,6 +362,12 @@ async function submit() {
               :class="isSeasonValid ? 'border-white/10 focus:border-cyan-500' : 'border-rose-500/70 focus:border-rose-400'"
             />
             <p v-if="!isSeasonValid" class="mt-1 text-[11px] text-rose-400">请输入 ≥ 1 的整数</p>
+          </div>
+          <div v-if="!isMovie">
+            <label class="block text-xs text-slate-400 mb-1">从第几集开始保存（包含该集）</label>
+            <input v-model.number="form.start_episode" aria-label="新订阅起始集数" type="number" min="1" max="9999" step="1" class="w-full rounded-lg bg-canvas border border-white/10 px-3 py-2 text-sm text-white" />
+            <p class="mt-1 text-[11px] text-slate-400">已有 1–9 集可填 10；无法识别集数的文件在起始值大于 1 时会跳过。</p>
+            <p v-if="!isEpisodeValid" class="mt-1 text-[11px] text-rose-400">请输入 1–9999 的整数</p>
           </div>
           <div v-if="!isMovie">
             <label class="block text-xs text-slate-400 mb-1">总集数(选填)</label>
@@ -454,7 +468,7 @@ async function submit() {
         <button
           type="button"
           @click="submit"
-          :disabled="submitting || isDirStale"
+          :disabled="submitting || isDirStale || !isEpisodeValid"
           class="px-5 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-sm transition disabled:opacity-50"
         >
           {{ submitting ? '保存中...' : dirLoading ? '更新目录中...' : '确认订阅' }}

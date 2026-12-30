@@ -12,10 +12,10 @@ SUB_EXTS = {".srt", ".ass", ".ssa", ".vtt", ".sup"}
 
 SHARE_ID_RE = re.compile(r"/s/([a-zA-Z0-9]+)")
 EPISODE_PATTERNS = [
-    re.compile(r"S\d{1,2}E(\d{1,3})", re.IGNORECASE),
-    re.compile(r"(?:^|[\s._\-\[\(])EP?(\d{1,3})(?:[\s._\-\]\)]|$)", re.IGNORECASE),
-    re.compile(r"第\s*(\d{1,3})\s*[集话期]"),
-    re.compile(r"\[(\d{1,3})(?:v\d)?\]"),
+    re.compile(r"S\d{1,2}E(\d{1,4})(?!\d)", re.IGNORECASE),
+    re.compile(r"(?:^|[\s._\-\[\(])EP?(\d{1,4})(?:[\s._\-\]\)]|$)", re.IGNORECASE),
+    re.compile(r"第\s*(\d{1,4})\s*[集话期]"),
+    re.compile(r"\[(\d{1,4})(?:v\d)?\]"),
 ]
 
 
@@ -32,10 +32,15 @@ def extract_episode_number(filename: str) -> Optional[int]:
         if m:
             try:
                 num = int(m.group(1))
-                if 0 < num < 2000:
+                if 0 < num <= 9999:
                     return num
             except ValueError:
                 pass
+    stem, _, extension = (filename or '').strip().rpartition('.')
+    if ('.' + extension.lower() in VIDEO_EXTS | SUB_EXTS and re.fullmatch(r'0*\d{1,4}', stem)):
+        number = int(stem)
+        if 1 <= number <= 9999 and not 1900 <= number <= 2099:
+            return number
     return None
 
 

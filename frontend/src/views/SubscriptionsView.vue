@@ -3,10 +3,12 @@ import { ref, onMounted, onUnmounted } from 'vue'
 import { Play, Trash2, FolderOpen, Clock, Power, RefreshCw, Link2, AlertTriangle } from 'lucide-vue-next'
 import { api } from '../api/client'
 import SubscriptionTargetEditor from '../components/SubscriptionTargetEditor.vue'
+import SubscriptionEpisodeEditor from '../components/SubscriptionEpisodeEditor.vue'
 
 const emit = defineEmits(['toast', 'changed', 'subscribe-more'])
 
 const targetEditId = ref(null)
+const episodeEditId = ref(null)
 const subs = ref([])
 const conflictIds = ref(new Set())
 const conflictCheckFailed = ref(false)
@@ -125,7 +127,7 @@ onMounted(loadSubs)
 
 <template>
   <div class="space-y-4">
-    <div class="flex items-center justify-between">
+    <div class="flex items-center justify-between gap-3">
       <div>
         <h2 class="text-lg font-semibold text-white">追剧自动订阅</h2>
         <p class="text-xs text-slate-400 mt-0.5">
@@ -134,7 +136,7 @@ onMounted(loadSubs)
       </div>
       <button
         @click="loadSubs"
-        class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface hover:bg-panel border border-white/10 text-xs text-slate-200"
+        class="shrink-0 whitespace-nowrap flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface hover:bg-panel border border-white/10 text-xs text-slate-200"
       >
         <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': loading }" />
         刷新
@@ -186,8 +188,8 @@ onMounted(loadSubs)
 
         <div class="flex-1 min-w-0 flex flex-col justify-between">
           <div>
-            <div class="flex items-start justify-between gap-2">
-              <div class="min-w-0">
+            <div class="flex flex-col sm:flex-row items-start justify-between gap-2">
+              <div class="min-w-0 w-full sm:w-auto">
                 <h3 class="text-base font-semibold text-white truncate flex items-center gap-1.5">
                   <span class="truncate">{{ s.title }}</span>
                   <span v-if="s.media_type !== 'movie'" class="text-xs font-normal text-cyan-400 shrink-0">
@@ -207,10 +209,11 @@ onMounted(loadSubs)
                     <Clock class="w-3 h-3" />
                     Cron: {{ s.schedule_cron }}
                   </span>
-                  <span class="text-emerald-400">
+                  <span class="text-emerald-400" title="统计本程序已记录的集数；已有内容可通过起始集数跳过">
                     已存 {{ s.saved_episodes?.length || 0 }} 集
                     <template v-if="s.total_episodes"> / {{ s.total_episodes }} 集</template>
                   </span>
+                  <span v-if="s.media_type !== 'movie'" class="text-cyan-300">从第 {{ s.start_episode || 1 }} 集起保存</span>
                 </div>
               </div>
 
@@ -244,10 +247,12 @@ onMounted(loadSubs)
 
             <div class="mt-2 space-y-1 text-xs text-slate-400">
               <div class="flex flex-wrap gap-3 my-2 text-xs">
-                <button type="button" @click="targetEditId = targetEditId === s.id ? null : s.id" class="text-cyan-300">修改保存网盘</button>
+                <button type="button" @click="targetEditId = targetEditId === s.id ? null : s.id; episodeEditId = null" class="text-cyan-300">修改保存网盘</button>
+                <button v-if="s.media_type !== 'movie'" type="button" @click="episodeEditId = episodeEditId === s.id ? null : s.id; targetEditId = null" class="text-cyan-300">修改起始集数</button>
                 <button type="button" @click="emit('subscribe-more', { ...s, account_id: '', poster: s.poster_url })" class="text-slate-300">在其他网盘追更</button>
               </div>
               <SubscriptionTargetEditor v-if="targetEditId === s.id" :key="s.id" :subscription="s" @saved="targetEditId = null; loadSubs()" @cancel="targetEditId = null" />
+              <SubscriptionEpisodeEditor v-if="episodeEditId === s.id" :key="s.id" :subscription="s" @saved="episodeEditId = null; loadSubs()" @cancel="episodeEditId = null" />
               <div class="flex items-center gap-1.5 truncate">
                 <FolderOpen class="w-3.5 h-3.5 text-slate-500 shrink-0" />
                 <span class="truncate">{{ s.save_dir }}</span>

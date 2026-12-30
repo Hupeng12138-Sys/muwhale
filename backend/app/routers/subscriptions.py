@@ -107,8 +107,8 @@ async def create_subscription(req: SubscriptionCreate, background_tasks: Backgro
                     title, original_title, media_type, category, year, poster_url,
                     douban_id, tmdb_id, season, total_episodes, quality_prefer,
                     save_dir, bound_share_url, bound_share_pwd, schedule_cron,
-                    next_air_date, auto_rename, enabled, status, created_at, updated_at, account_id, account_token
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
+                    next_air_date, auto_rename, enabled, status, created_at, updated_at, account_id, account_token, start_episode
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)
                 """,
                 (
                     title_clean,
@@ -133,6 +133,7 @@ async def create_subscription(req: SubscriptionCreate, background_tasks: Backgro
                     ts,
                     target.account_id,
                     target.token,
+                    1 if req.media_type == 'movie' else req.start_episode,
                 ),
             )
             sub_id = cur.lastrowid
@@ -158,8 +159,10 @@ async def update_subscription(sub_id: int, req: SubscriptionUpdate):
 
     new_account = data.get("account_id", existing.get("account_id", "cineflow"))
     changing_target = bool({"account_id", "account_token", "save_dir", "season"}.intersection(data))
-    if changing_target and subscription_is_running(sub_id):
-        raise HTTPException(status_code=409, detail="订阅正在检查或转存，请结束后再修改目标")
+    if (changing_target or 'start_episode' in data) and subscription_is_running(sub_id):
+        raise HTTPException(status_code=409, detail="订阅正在检查或转存，请结束后再修改目标或起始集数")
+    if existing['media_type'] == 'movie' and data.get('start_episode', 1) != 1:
+        raise HTTPException(status_code=400, detail='电影订阅不使用起始集数')
     if changing_target:
         try:
             target = resolve_transfer_target(get_settings(), new_account, data.get("account_token", ""))
@@ -214,7 +217,8 @@ async def update_subscription(sub_id: int, req: SubscriptionUpdate):
                             new_save_dir != existing["save_dir"] or new_season != existing["season"] or
                             data.get("account_token", "") != existing.get("account_token", "")):
         data["saved_episodes"] = "[]"
-        data["last_result"] = "目标已重新确认，下一次检查将按新账号和目录补齐"
+        data['saved_files'] = '[]'
+        data["last_result"] = "目标已重新确认，下一次检查将按起始集数向新账号和目录补齐"
     sets = []
     vals = []
     for k, v in data.items():
