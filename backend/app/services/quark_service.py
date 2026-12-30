@@ -15,7 +15,7 @@ EPISODE_PATTERNS = [
     re.compile(r"S\d{1,2}E(\d{1,4})(?!\d)", re.IGNORECASE),
     re.compile(r"(?:^|[\s._\-\[\(])EP?(\d{1,4})(?:[\s._\-\]\)]|$)", re.IGNORECASE),
     re.compile(r"第\s*(\d{1,4})\s*[集话期]"),
-    re.compile(r"\[(\d{1,4})(?:v\d)?\]"),
+    re.compile(r"\[(\d{1,3})(?:v\d)?\]"),
 ]
 
 

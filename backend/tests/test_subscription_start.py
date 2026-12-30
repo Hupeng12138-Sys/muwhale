@@ -148,5 +148,5 @@ class EpisodeParsingTests(unittest.TestCase):
         from app.services.quark_service import extract_episode_number
         for name, value in [('01.mkv', 1), ('009.mp4', 9), ('10.ass', 10), ('S01E1000.mkv', 1000), ('第10集.mp4', 10)]:
             self.assertEqual(extract_episode_number(name), value, name)
-        for name in ['2026.mkv', '4K.mp4', '1080p.mkv', 'S01E12345.mkv', 'feature.mkv']:
+        for name in ['2026.mkv', 'Title.[2026].mkv', '4K.mp4', '1080p.mkv', 'S01E12345.mkv', 'feature.mkv']:
             self.assertIsNone(extract_episode_number(name), name)
