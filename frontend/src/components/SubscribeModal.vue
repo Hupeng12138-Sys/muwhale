@@ -36,7 +36,8 @@ const form = ref({
   run_immediately: true,
 })
 
-const isMovie = computed(() => form.value.media_type === 'movie' || form.value.category === 'movie')
+// The selected category overrides the original discovery item's media type.
+const isMovie = computed(() => form.value.category === 'movie')
 const isEpisodeValid = computed(() => isMovie.value || (Number.isInteger(form.value.start_episode) && form.value.start_episode >= 1 && form.value.start_episode <= 9999))
 const isSeasonValid = computed(() => {
   if (isMovie.value) return true
@@ -264,7 +265,7 @@ async function submit() {
       ...form.value,
       account_id: accountId.value,
       account_token: targetAccount.value.account_token,
-      media_type: isMovie.value ? 'movie' : form.value.media_type,
+      media_type: isMovie.value ? 'movie' : 'tv',
       season: isMovie.value ? 1 : form.value.season,
       total_episodes: isMovie.value ? 0 : form.value.total_episodes,
       start_episode: isMovie.value ? 1 : form.value.start_episode,
@@ -336,6 +337,7 @@ async function submit() {
             <label class="block text-xs text-slate-400 mb-1">分类目录</label>
             <select
               v-model="form.category"
+              aria-label="订阅分类目录"
               @change="refreshDir(false)"
               class="h-11 w-full rounded-lg bg-canvas border border-white/10 px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
             >
@@ -360,7 +362,7 @@ async function submit() {
             <p v-if="!isSeasonValid" class="mt-1 text-[11px] text-rose-400">请输入 ≥ 1 的整数</p>
           </div>
           <div v-if="!isMovie" class="min-w-0">
-            <label class="block text-xs text-slate-400 mb-1">起始集数</label>
+            <label class="block text-xs text-slate-400 mb-1">从第几集开始保存</label>
             <input v-model.number="form.start_episode" aria-label="新订阅起始集数" type="number" min="1" max="9999" step="1" class="h-11 w-full rounded-lg bg-canvas border border-white/10 px-3 py-2 text-sm text-white" />
             <p v-if="!isEpisodeValid" class="mt-1 text-[11px] text-rose-400">请输入 1–9999 的整数</p>
           </div>
