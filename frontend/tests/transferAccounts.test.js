@@ -21,8 +21,8 @@ const item = { title: 'Test', category: 'tv', media_type: 'tv', year: '2026' }
 let wrappers = []
 const button = (w, label) => w.findAll('button').find(b => b.text().includes(label))
 const settle = async () => { await flushPromises(); await nextTick(); await flushPromises() }
-async function open(Component) {
-  const w = mount(Component, { props: { show: false, item }, attachTo: document.body }); wrappers.push(w)
+async function open(Component, currentItem = item) {
+  const w = mount(Component, { props: { show: false, item: currentItem }, attachTo: document.body }); wrappers.push(w)
   await w.setProps({ show: true }); await settle(); return w
 }
 beforeEach(() => {
@@ -38,6 +38,56 @@ beforeEach(() => {
 afterEach(() => { wrappers.forEach(w => w.unmount()); wrappers = []; document.body.innerHTML = '' })
 
 describe('selecting a transfer target', () => {
+  it.each(['tv', 'anime', 'variety'])('uses episode settings after changing a movie to %s', async category => {
+    const w = await open(SubscribeModal, { ...item, category: 'movie', media_type: 'movie' })
+    expect(w.find('[aria-label="新订阅起始集数"]').exists()).toBe(false)
+    await w.get('[aria-label="目标夸克账号"]').setValue('ck_second'); await settle()
+    await w.get('[aria-label="订阅分类目录"]').setValue(category); await settle()
+    expect(w.text()).toContain('从第几集开始保存')
+    expect(w.get('[aria-label="新订阅起始集数"]').element.value).toBe('1')
+    await w.get('[aria-label="新订阅起始集数"]').setValue(10)
+    const seasonInput = w.findAll('input[type="number"]').find(input => input.attributes('min') === '1' && !input.attributes('max'))
+    await seasonInput.setValue(2); await settle()
+    const totalInput = w.get('input[type="number"][min="0"]')
+    await totalInput.setValue(24)
+    expect(api.suggestDir).toHaveBeenLastCalledWith('Test', category, '2026', 2, expect.any(Object))
+    await button(w, '确认订阅').trigger('click'); await settle()
+    expect(api.createSubscription).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      category, media_type: 'tv', start_episode: 10, season: 2, total_episodes: 24,
+      account_id: 'ck_second', account_token: 'secondary-revision',
+    }))
+  })
+
+  it('preserves the starting episode across categories and normalizes movie submissions', async () => {
+    const w = await open(SubscribeModal)
+    await w.get('[aria-label="新订阅起始集数"]').setValue(10)
+    for (const category of ['anime', 'variety', 'tv']) {
+      await w.get('[aria-label="订阅分类目录"]').setValue(category); await settle()
+      expect(w.get('[aria-label="新订阅起始集数"]').element.value).toBe('10')
+    }
+    await w.get('[aria-label="订阅分类目录"]').setValue('movie'); await settle()
+    expect(w.find('[aria-label="新订阅起始集数"]').exists()).toBe(false)
+    await w.get('[aria-label="订阅分类目录"]').setValue('tv'); await settle()
+    expect(w.get('[aria-label="新订阅起始集数"]').element.value).toBe('10')
+    await w.get('[aria-label="订阅分类目录"]').setValue('movie'); await settle()
+    await button(w, '确认订阅').trigger('click'); await settle()
+    expect(api.createSubscription).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      category: 'movie', media_type: 'movie', start_episode: 1, season: 1, total_episodes: 0,
+    }))
+  })
+
+  it.each(['tv', 'anime', 'variety'])('validates starting episodes after changing a movie to %s', async category => {
+    const w = await open(SubscribeModal, { ...item, category: 'movie', media_type: 'movie' })
+    await w.get('[aria-label="订阅分类目录"]').setValue(category); await settle()
+    for (const invalid of [0, 1.5, 10000]) {
+      await w.get('[aria-label="新订阅起始集数"]').setValue(invalid)
+      expect(button(w, '确认订阅').element.disabled).toBe(true)
+    }
+    expect(api.createSubscription).not.toHaveBeenCalled()
+    await w.get('[aria-label="新订阅起始集数"]').setValue(9999)
+    expect(button(w, '确认订阅').element.disabled).toBe(false)
+  })
+
   it('includes the requested starting episode in a new subscription', async () => {
     window.confirm.mockReturnValue(false)
     const w = await open(SubscribeModal)
